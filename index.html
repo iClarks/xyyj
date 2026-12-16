@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, max-age=0, must-revalidate">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; connect-src 'none'; img-src data: blob:; media-src blob: data:; frame-src 'self' about:; style-src 'unsafe-inline'; script-src 'sha256-W/ZN5WYKo/4dKFlt4eWMo8oQP+If/m5dEpFVT+Z7vrE=' 'sha256-cHT5JbHYETdBXtDwDRcw1L1CinuLSX+Kz2lWj+LesMA='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; connect-src 'self'; img-src data: blob:; media-src blob: data:; frame-src 'self' about:; style-src 'unsafe-inline'; script-src 'sha256-iXQVNFgauNhlQu2H4bZo9PE4fMA3z+cR0NCCWgGqg1A=' 'sha256-cHT5JbHYETdBXtDwDRcw1L1CinuLSX+Kz2lWj+LesMA='">
 <meta name="version" content="v5.2.18">
 <meta name="referrer" content="no-referrer">
 <meta name="description" content="巡堰云鉴堰塞体形变监测预警平台演示版，提供影像判读、三维建模、多期对比及隐患台账。">
@@ -350,9 +350,85 @@ tbody tr:last-child td{border-bottom:0}
   .tab{padding:7px 9px}
   .demo-notice{font-size:12px}
 }
+#syncOpen{display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;border-color:#bfdbfe;background:#eff6ff;color:#1d4ed8}
+#syncOpen svg{width:16px;height:16px;flex-shrink:0}
+#syncOpen[data-tone="ok"]{color:#047857;border-color:#a7f3d0;background:#ecfdf5}
+#syncOpen[data-tone="warn"]{color:#92400e;border-color:#fcd34d;background:#fffbeb}
+#syncDialog{margin:auto;width:min(440px,calc(100% - 28px));max-height:90vh;max-height:90dvh;border:none;border-radius:16px;padding:22px;color:#1e293b;box-shadow:0 22px 80px #0f172a45;font-size:14px}
+#syncDialog::backdrop{background:#0f172a66}
+#syncDialog .sync-head,#syncDialog .sync-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#syncDialog h2{font-size:18px}
+#syncDialog h3{font-size:15px}
+#syncClose{border:none;background:transparent;color:#475569;font:24px/1 sans-serif;cursor:pointer;padding:5px 6px}
+#syncDialog p{line-height:1.7;margin-top:10px;font-size:13px;color:#475569}
+#syncDialog #syncNotice{padding:10px 12px;background:#eff6ff;border-radius:8px;color:#1e40af;margin:12px 0 18px}
+#syncDialog #syncNotice[data-tone="warn"]{background:#fffbeb;color:#92400e}
+#syncDialog #syncNotice[data-tone="ok"]{background:#ecfdf5;color:#047857}
+#syncDialog label{font-weight:600}
+#syncCode{display:block;border:1px solid #cbd5e1;padding:10px 12px;margin:7px 0 12px;border-radius:8px;width:100%;font-size:16px}
+#syncDialog .sync-row{margin-top:12px}
+#syncDialog .btn{min-height:40px;flex:1;padding:7px}
+#syncDialog button:disabled{opacity:.6;cursor:wait}
+#syncDialog .sync-foot{border-top:1px solid var(--line);margin-top:18px;padding-top:4px}
+#syncDialog .sync-foot p{font-size:12px}
+@media(max-width:760px){
+  .demo-label{display:none}
+  #syncOpen{margin-left:auto}
+  .topbar{column-gap:8px}
+  #syncOpen,#glossBtn{padding:6px 7px}
+}
+@media(max-width:355px){
+  #syncOpen svg{display:none}
+  .brand .logo{display:none}
+  #syncDialog{padding:16px}
+}
+
 </style>
 </head>
 <body>
+<dialog id="syncDialog" aria-labelledby="syncHeading">
+  <div class="sync-head">
+    <h2 id="syncHeading">多设备云同步</h2>
+    <button type="button" id="syncClose" aria-label="关闭云同步">×</button>
+  </div>
+  <p id="syncNotice" role="status" aria-live="polite">未配对，记录仅保存在这台设备上。</p>
+  <section id="syncJoin">
+    <label for="syncCode">私密配对码</label>
+    <input type="password" id="syncCode" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="64" placeholder="粘贴配对码或导入文件">
+    <div class="sync-row">
+      <button type="button" class="btn" id="syncImport">导入配对码</button>
+      <input id="syncFile" type="file" accept=".txt,text/plain" hidden>
+      <button type="button" class="btn primary" id="syncPair">连接并同步</button>
+    </div>
+    <p>请先连接存有完整记录的设备，再在其他设备输入同一配对码。连接后自动同步本机已保存的内容。两端记录不一致时会先请你选择。</p>
+  </section>
+  <section id="syncConnected" hidden>
+    <p id="syncDate"></p>
+    <div class="sync-row">
+      <button type="button" class="btn" id="syncLeave">断开本机</button>
+      <button type="button" class="btn primary" id="syncNow">立即同步</button>
+    </div>
+  </section>
+  <section id="syncConflict" hidden>
+    <h3>请选择要保留的版本</h3>
+    <p id="syncLocalInfo"></p>
+    <p id="syncRemoteInfo"></p>
+    <p>选择后将替换另一端的全部同步内容。可先备份两份记录，备份文件未加密，请妥善保管。</p>
+    <div class="sync-row">
+      <button type="button" class="btn" id="syncBackup">备份两份记录</button>
+      <button type="button" class="btn" id="syncCancel">稍后处理</button>
+    </div>
+    <div class="sync-row">
+      <button type="button" class="btn" id="syncPush">保留本机</button>
+      <button type="button" class="btn primary" id="syncPull">保留云端</button>
+    </div>
+  </section>
+  <div class="sync-foot">
+    <p><b>同步范围</b>　隐患台账、坝体复测、判读照片、三期对比图和建模缩略图。原视频与未保存的操作留在本机。</p>
+    <p><b>隐私提示</b>　数据在本机加密后上传。浏览器会记住配对码，持码人可以读写同一份记录。请仅在受信设备使用。</p>
+  </div>
+</dialog>
+
 <div class="app">
   <header class="topbar">
     <div class="brand"><span class="logo">⛰</span><span>巡堰云鉴 <span style="font-weight:600;color:var(--dim);font-size:13px">· 堰塞体形变监测预警平台</span></span></div>
@@ -372,10 +448,15 @@ tbody tr:last-child td{border-bottom:0}
       <div class="pop" id="searchPop"></div>
     </div>
     <span class="demo-label">v5.2.18 · 演示版</span>
+    <button class="btn sm" id="syncOpen" aria-haspopup="dialog" title="多设备云同步">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M7 18H6a5 5 0 0 1-.7-9.95A7 7 0 0 1 18.8 10a4 4 0 0 1-.8 8h-1M12 21v-9m-3 3 3-3 3 3"/>
+      </svg><span id="syncLabel">云同步</span>
+    </button>
     <button class="btn sm" id="glossBtn" title="专业术语一句话白话解释">📖 术语白话</button>
     <button class="mobile-menu" id="menuBtn">☰</button>
   </header>
-  <aside class="demo-notice">本网站用于功能演示。示例数据和影像判读不能作为实际预警或撤离依据。录入内容仅保存在当前浏览器，请勿提交敏感信息。</aside>
+  <aside class="demo-notice">本网站用于功能演示。示例数据和影像判读不能作为实际预警或撤离依据。默认仅保存在本机，配对后可加密同步。请勿提交敏感信息。</aside>
 
   <!-- 形变分析 -->
   <section class="view on" id="v-dash">
@@ -524,7 +605,7 @@ tbody tr:last-child td{border-bottom:0}
 
     <div class="card" style="margin-top:14px">
       <h3>隐患处置台账 <span style="font-size:11px;color:var(--dim);font-weight:500">· 首页总览镜像</span></h3>
-      <div class="sub">与「隐患台账」页共用同一数据源（此处仅展示，完整筛选/编辑/删除请进入「隐患台账」页）· 数据本地保存</div>
+      <div class="sub">与「隐患台账」页共用同一数据源（此处仅展示，完整筛选/编辑/删除请进入「隐患台账」页）· 配对后自动同步</div>
       <div class="ledger-head">
         <div class="grow"></div>
         <div class="filters">
@@ -606,7 +687,7 @@ tbody tr:last-child td{border-bottom:0}
 
     <div class="card" style="margin-top:14px">
       <h3>多期复测记录</h3>
-      <div class="sub">灾害 09-15 起 · 先堆积成坝增高、后漫顶冲刷下切 · 本地保存</div>
+      <div class="sub">灾害 09-15 起 · 先堆积成坝增高、后漫顶冲刷下切 · 配对后自动同步</div>
       <div class="ledger-head">
         <div class="grow"></div>
         <button class="btn primary sm" id="damAdd">＋ 录入本期复测</button>
@@ -708,7 +789,7 @@ tbody tr:last-child td{border-bottom:0}
         <button class="btn sm" id="ci-auto">⟳ 自动旋转：关</button>
         <button class="btn sm" id="ci-reset">重置视角</button>
       </div>
-      <div class="hint ci-hint">三期图片上传后可直观对比堰塞体形态演变：灾害前的贯通河谷 → 灾害中的堵河成湖 → 灾害后的泄流冲刷。模型为单张照片的 2.5D 近似重建（水体自动识别、上游在图上方一端），上传结果自动保存在本机，下次打开自动恢复。<b>与「三维建模」页共用同一建模引擎</b>：单张建模与演化控件请用「三维建模」页。</div>
+      <div class="hint ci-hint">三期图片上传后可直观对比堰塞体形态演变：灾害前的贯通河谷 → 灾害中的堵河成湖 → 灾害后的泄流冲刷。模型为单张照片的 2.5D 近似重建（水体自动识别、上游在图上方一端），对比缩略图自动保存在本机，配对后同步。<b>与「三维建模」页共用同一建模引擎</b>：单张建模与演化控件请用「三维建模」页。</div>
     </div>
 
     <div class="card" style="margin-top:14px">
@@ -1119,7 +1200,7 @@ tbody tr:last-child td{border-bottom:0}
       <b>④ 必须人工 / 外部补充的关键输入：</b>泄流槽槽底高程实测、坝体测绘方量、下游风险人口与设施分布、专门溃坝洪水演进计算与转移预案。<b>平台结论在任何数据缺失情形下均不构成停止监测或免除现场核查的依据。</b>
     </div>
   </div>
-  <div class="foot">堰塞体形变监测预警平台 · 巡堰云鉴 · v5.2.18 演示版 · 数据保存在本机浏览器</div>
+  <div class="foot">堰塞体形变监测预警平台 · 巡堰云鉴 · v5.2.18 演示版 · 本机保存 · 支持配对同步</div>
 </div>
 
 <!-- 术语白话弹窗 -->
@@ -1190,8 +1271,8 @@ var SEED=[
   {id:'YH-2026-072',slope:'主坝体',type:'坝体渗水',loc:'主坝下游坡脚',level:'中',status:'已销号',date:'2026-09-18',src:'人工巡查',owner:'渗流处置班 · 郑军（演示）',mode:'emergency',dyn:'动态威胁联动：渗水量突增 或 水质再度浑浊（管涌征兆）→ 立即红色预警（内部侵蚀路径，与库容无关）',desc:'下游坡脚渗水约 3L/s、水质浑浊夹带细颗粒。应急口径：48h 内完成反滤导渗处置；后续 15 天渗流稳定观察期属处置后观测，不属挂账。','upd':'2026-10-03 17:10','log':[{s:'人工巡查发现上报',t:'2026-09-18 11:05'},{s:'值班员确认并签收（15 分钟内）→ 应急派单（渗流处置班 · 郑军）',t:'2026-09-18 11:20'},{s:'09-19 14:30 反滤导渗处置完成（发现即处置 · 渗流处置 48h 上限内）',t:'2026-09-19 14:30'},{s:'15 天渗流稳定观察期满 → 已销号',t:'2026-10-03 17:10'}]}
 ];
 var hazards=load();
-function load(){try{var s=localStorage.getItem(LS_KEY);if(s){var a=JSON.parse(s);if(Array.isArray(a)&&a.length)return a;}}catch(e){}return SEED.slice();}
-function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(hazards));}catch(e){}}
+function load(){try{var s=localStorage.getItem(LS_KEY);if(s){var a=JSON.parse(s);if(Array.isArray(a))return a;}}catch(e){}return JSON.parse(JSON.stringify(SEED));}
+function save(){try{syncStore(LS_KEY,JSON.stringify(hazards));}catch(e){}}
 
 var $=function(id){return document.getElementById(id);};
 function toast(m){var t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(function(){t.classList.remove('show');},2000);}
@@ -1776,12 +1857,18 @@ function renderForecast(){
 
 /* ============ 隐患台账 ============ */
 /* 监测上报 · 最近上报记录（与台账数据同源，实时同步） */
+function forDisplay(row){
+  if(!row)return row;
+  return JSON.parse(JSON.stringify(row),function(_,v){
+    return typeof v==='string'?v.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'):v;
+  });
+}
 function renderReportRecent(){
   var box=$('reportRecent');if(!box)return;
   if(!hazards.length){box.innerHTML='<div class="rep-empty">暂无上报记录，提交上方表单或从快评写入后将显示在这里。</div>';return;}
   var lvC={'高':'var(--high)','中':'var(--mid)','低':'var(--low)'};
   var stC={'已派单':'var(--cyan)','待复核':'var(--gold)','复核中':'var(--blue)','已销号':'var(--low)'};
-  box.innerHTML=hazards.slice(0,6).map(function(d){
+  box.innerHTML=hazards.slice(0,6).map(function(d){d=forDisplay(d);
     return '<div class="rep-row"><span class="rid" style="color:var(--cyan)">'+d.id+'</span>'+
       '<span class="rty">'+d.type+'</span><span class="rsl">'+d.slope+(d.loc?' · '+d.loc:'')+'</span>'+
       '<span class="rlv" style="color:'+(lvC[d.level]||'inherit')+'">'+d.level+'风险</span>'+
@@ -1808,7 +1895,7 @@ function renderLedgerInto(boxId,q,lv,st,md){
   if(!list.length){box.innerHTML='<div class="empty">没有符合条件的隐患记录</div>';return;}
   var h='<table><thead><tr><th>隐患编号</th><th>类型</th><th>位置</th><th>等级</th><th>状态</th><th>信息来源</th><th>发现日期</th><th style="text-align:right">操作</th></tr></thead><tbody>';
   list.forEach(function(d){
-    var sla={'高':15,'中':30,'低':60}[d.level]||30;
+    d=forDisplay(d);var sla={'高':15,'中':30,'低':60}[d.level]||30;
     // 应急/监测双模式：显式 mode 优先；快评/上报新写入未标 mode 的按关键词自动归类（坝体/泄流槽/渗流=应急即时类）
     var em=d.mode==='emergency'||(!d.mode&&/(坝体|主坝|次级坝|泄流槽|渗水|管涌|裂缝)/.test((d.type||'')+(d.loc||'')));
     var slaTxt='';
@@ -1872,7 +1959,7 @@ function showSearch(q){
   var pop=$('searchPop');q=(q||'').trim().toLowerCase();
   if(!q){pop.classList.remove('show');return;}
   var list=hazards.filter(function(d){return (d.id+d.type+d.loc+d.slope).toLowerCase().indexOf(q)>=0;}).slice(0,8);
-  pop.innerHTML=list.length?list.map(function(d){return '<div class="r" data-jump="'+d.id+'"><b>'+d.id+'</b> · '+d.type+'　<small>'+d.loc+'</small></div>';}).join(''):'<div class="r" style="color:var(--dim)">无匹配结果</div>';
+  pop.innerHTML=list.length?list.map(function(d){d=forDisplay(d);return '<div class="r" data-jump="'+d.id+'"><b>'+d.id+'</b> · '+d.type+'　<small>'+d.loc+'</small></div>';}).join(''):'<div class="r" style="color:var(--dim)">无匹配结果</div>';
   pop.classList.add('show');
 }
 $('searchPop').addEventListener('click',function(e){var r=e.target.closest('[data-jump]');if(!r)return;switchView('ledger');$('searchPop').classList.remove('show');toast('已定位：'+r.dataset.jump);});
@@ -1886,7 +1973,7 @@ document.addEventListener('click',function(e){
 /* ===== 隐患详情抽屉：处置时间线 / 响应时效 / 动态联动规则 / 闭环链 ===== */
 function _fmtDur(m){if(m==null)return '—';return m>=1440?(m/1440).toFixed(1)+' 天':(m>=60?(m/60).toFixed(1)+' 小时':m+' 分钟');}
 function openHazardDetail(id){
-  var d=hazards.find(function(x){return x.id===id;});if(!d)return;
+  var d=hazards.find(function(x){return x.id===id;});if(!d)return;d=forDisplay(d);
   var em=_hazardEm(d);
   var closeWrap=document.getElementById('hzDrawerWrap');if(closeWrap)closeWrap.remove();
   var stC={'已派单':'#0891b2','待复核':'#d97706','复核中':'#2563eb','已销号':'#16a34a'};
@@ -1919,7 +2006,7 @@ function openHazardDetail(id){
     '<tr><td style="color:var(--dim)">下一步</td><td>'+d.closeLoop.next+'</td></tr>'+
     '<tr><td style="color:var(--dim)">责任</td><td style="color:#b91c1c">'+d.closeLoop.blame+'</td></tr></table></div>':'';
   var wrap=document.createElement('div');
-  wrap.id='hzDrawerWrap';
+  wrap.id='hzDrawerWrap';wrap.dataset.record=id;
   wrap.innerHTML='<div id="hzMask" style="position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:998" title="点击遮罩关闭"></div>'+
     '<div id="hzDrawer" style="position:fixed;top:0;right:-480px;width:460px;max-width:92vw;height:100vh;background:var(--panel);z-index:999;box-shadow:-6px 0 24px rgba(0,0,0,.18);transition:right .28s ease;overflow-y:auto">'+
     '<div style="position:sticky;top:0;background:var(--panel);padding:14px 16px 10px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-start;gap:8px">'+
@@ -1943,7 +2030,7 @@ function openHazardDetail(id){
       '<div style="font-size:11px;color:var(--dim);margin-top:10px;line-height:1.6">应急即时类：堰塞体险情演变是小时乃至分钟级——发现即处置、边处置边报告，闭环上限 24h（渗流处置 48h），暴雨期禁止隔夜，不设天级挂账。监测观察类按周期巡查台账管理（高15/中30/低60 天闭环）。</div>'+
     '</div></div>';
   document.body.appendChild(wrap);
-  requestAnimationFrame(function(){document.getElementById('hzDrawer').style.right='0px';});
+  requestAnimationFrame(function(){if(wrap.isConnected)wrap.querySelector('#hzDrawer').style.right='0px';});
   document.getElementById('hzMask').onclick=closeHazardDetail;
   document.getElementById('hzClose').onclick=closeHazardDetail;
   var cyc=document.getElementById('hzCycle');if(cyc)cyc.onclick=function(){cycleStatus(d.id);openHazardDetail(d.id);};
@@ -1957,7 +2044,7 @@ function closeHazardDetail(keep){
 function cycleStatus(id){var d=hazards.find(function(x){return x.id===id;});if(!d)return;var seq=['已派单','待复核','复核中','已销号'];var from=d.status;d.status=seq[(seq.indexOf(d.status)+1)%seq.length];logStatus(d,from+' → '+d.status);save();renderLedgers();toast(id+' 状态→'+d.status+'（已记录时间）');closeHazardDetail(true);}
 function nowTS(){var n=new Date();return n.getFullYear()+'-'+('0'+(n.getMonth()+1)).slice(-2)+'-'+('0'+n.getDate()).slice(-2)+' '+('0'+n.getHours()).slice(-2)+':'+('0'+n.getMinutes()).slice(-2);}
 function logStatus(d,note){d.log=(d.log||[]);d.log.push({s:note,t:nowTS()});d.upd=d.log[d.log.length-1].t;}
-function delHazard(id){if(!confirm('确认删除隐患 '+id+'？'))return;hazards=hazards.filter(function(x){return x.id!==id;});save();renderLedgers();toast('已删除 '+id);}
+function delHazard(id){if(!confirm('确认删除隐患 '+id+'？配对后此操作也会同步。'))return;hazards=hazards.filter(function(x){return x.id!==id;});save();renderLedgers();toast('已删除 '+id);}
 
 /* 编辑 */
 var editingId=null;
@@ -1982,7 +2069,7 @@ $('reportForm').addEventListener('submit',function(e){e.preventDefault();
   nb.log=[{s:'发现上报 · '+($('fSrc').value||'人工巡查'),t:nowTS()}];nb.upd=nb.log[0].t;
   hazards.unshift(nb);
   save();this.reset();$('fDate').value=new Date().toISOString().slice(0,10);renderLedgers();switchView('ledger');toast('上报成功：'+id+' 已入台账');});
-$('resetData').addEventListener('click',function(){if(!confirm('恢复为 8 条示例数据？当前修改将被覆盖。'))return;hazards=SEED.slice();save();renderLedgers();toast('已重置示例数据');});
+$('resetData').addEventListener('click',function(){if(!confirm('恢复为 8 条示例数据？当前台账将被覆盖，配对后此操作也会同步。'))return;hazards=JSON.parse(JSON.stringify(SEED));save();renderLedgers();toast('已重置示例数据');});
 
 /* ============ 堰塞体监测 ============ */
 // 三处堰塞体样例数据：完整演化两阶段——
@@ -2034,7 +2121,7 @@ var DAM_SEED=[
    ]}
 ];
 function loadDams(){try{var s=localStorage.getItem(DAM_KEY);if(s){var a=JSON.parse(s);if(Array.isArray(a)&&a.length===3)return a;}}catch(e){}return JSON.parse(JSON.stringify(DAM_SEED));}
-function saveDams(){try{localStorage.setItem(DAM_KEY,JSON.stringify(damData));}catch(e){}}
+function saveDams(){try{syncStore(DAM_KEY,JSON.stringify(damData));}catch(e){}}
 var damData=loadDams();
 var damIdx=0,damAngle=0.45;
 
@@ -2753,7 +2840,7 @@ function loopLevel(){
 }
 function loopRender(){
   var box=$('loopFlow');if(!box)return;
-  var d=loopFind();
+  var d=loopFind();d=forDisplay(d);
   var flow='',detail=$('loopDetail'),empty=$('loopEmpty');
   if(!d){
     // 未派单：只点亮"发现"一步
@@ -3547,17 +3634,17 @@ function saveThumb(im){
     g.fillStyle='#fff';g.fillRect(0,0,S,S);
     var iw=im.width,ih=im.height,sc=Math.min(S/iw,S/ih);
     g.drawImage(im,(S-iw*sc)/2,(S-ih*sc)/2,iw*sc,ih*sc);
-    localStorage.setItem(IMG_KEY,c.toDataURL('image/jpeg',0.78));
+    syncStore(IMG_KEY,c.toDataURL('image/jpeg',0.78));
     
   }catch(e){}
 }
 var m3ImgToken=0;
-function loadImageToModel(src,name){
+function loadImageToModel(src,name,restoring){
   var tk=++m3ImgToken;
   var im=new Image();
   im.onload=function(){
     if(tk!==m3ImgToken)return;               // 已被"恢复算法模型"等操作打断，丢弃过期建模
-    analyzeImage(im);saveThumb(im);useImageMode=true;
+    analyzeImage(im);if(!restoring)saveThumb(im);useImageMode=true;
     $('m3-status').textContent='当前：'+name+'（自动生成模型）';
     $('m3-status').style.color='var(--blue)';
     redraw();
@@ -3844,7 +3931,7 @@ function m3LiveTick(){
   }
   m3Live.raf=requestAnimationFrame(m3LiveTick);
 }
-function setLive(on){
+function setLive(on,restoring){
   m3Live.on=on;
   var b=$('m3-vidLive');
   b.textContent=on?'■ 停止跟随':'▶ 实时跟随播放';
@@ -3860,7 +3947,7 @@ function setLive(on){
   }else{
     if(m3Live.raf)cancelAnimationFrame(m3Live.raf);
     m3Live.raf=null;
-    if(m3vid.videoWidth)captureVideoFrame('视频帧 · 停止跟随画面');   // 停止时以当前画面重建精细模型并留档
+    if(!restoring&&m3vid.videoWidth)captureVideoFrame('视频帧 · 停止跟随画面');   // 停止时以当前画面重建精细模型并留档
     $('m3-vidStatus').textContent='已停止跟随 · 可拖动进度选画面，点左侧按钮以当前画面重建精细模型。';
   }
 }
@@ -3869,15 +3956,21 @@ m3vid.addEventListener('seeked',function(){
   if(m3Live.on&&!m3vid.__auto)m3LiveBuild(true);   // 跟随模式下拖动进度立即响应
 });
 $('m3-demo').addEventListener('click',function(){
-  if(m3Live.on)setLive(false);                   // 恢复算法模型时先停止实时跟随
+  clearModel();
+  try{syncStore(IMG_KEY,null);}catch(e){}
+  toast('已恢复算法三维模型');
+});
+function clearModel(){
+  m3vid.__auto=false;
+  m3vid.pause();
+  if(m3Live.on)setLive(false,true);                   // 恢复算法模型时先停止实时跟随
   m3ImgToken++;                                  // 作废挂起的取帧建模回调
   useImageMode=false;
   $('m3-vidRow').style.display='none';
-  try{localStorage.removeItem(IMG_KEY);}catch(e){}
   $('m3-status').textContent='当前：算法三维场景（未上传图片）';
   $('m3-status').style.color='';
-  redraw();toast('已恢复算法三维模型');
-});
+  redraw();
+}
 function bindImgSlider(id,key,scale){
   $(id).addEventListener('input',function(){
     if(!imgState.ready)return;
@@ -3891,7 +3984,7 @@ bindImgSlider('m3-damW','damW',0.01);
 bindImgSlider('m3-water','water',0.01);
 try{
   var saved=localStorage.getItem(IMG_KEY);
-  if(saved)loadImageToModel(saved,'本地缓存图片');
+  if(saved)loadImageToModel(saved,'本地缓存图片',true);
 }catch(e){}
 
 initCmpDatePick();
@@ -3901,6 +3994,17 @@ requestAnimationFrame(function(){
 });
 
 window.__m3Redraw=redraw;
+window.__m3Restore=function(keys){
+  if(keys.includes(DAM_KEY)){
+    initCmpDatePick();
+    setCmpByDate(lastCutRec().d,true);
+  }
+  if(keys.includes(IMG_KEY)){
+    clearModel();
+    var saved=localStorage.getItem(IMG_KEY);
+    if(saved)loadImageToModel(saved,'本地缓存图片',true);
+  }
+};
 })();
 
 /* ============ 多期对比：实拍影像三阶段建模（独立管线，不与三维建模模块共享状态） ============ */
@@ -4286,7 +4390,7 @@ function bindZoom(id,after){
 }
 bindZoom('ci-cv-0',scheduleDraw);bindZoom('ci-cv-1',scheduleDraw);bindZoom('ci-cv-2',scheduleDraw);bindZoom('ci-cv-dash',scheduleDraw);
 function save(){
-  try{localStorage.setItem(KEY,JSON.stringify(S.map(function(s){return {url:s.url,name:s.name};})));}catch(e){}
+  try{syncStore(KEY,JSON.stringify(S.map(function(s){return {url:s.url,name:s.name};})));}catch(e){}
   
 }
 function thumb(im){
@@ -4297,10 +4401,11 @@ function thumb(im){
   g.drawImage(im,(sz-iw*sc)/2,(sz-ih*sc)/2,iw*sc,ih*sc);
   return c.toDataURL('image/jpeg',0.75);
 }
-function loadImg(url,name,i){
-  var im=new Image();
+function loadImg(url,name,i,restoring){
+  var im=new Image(),st=S[i],request=st.request={};
+  if(restoring){st.url=url;st.name=name;}
   im.onload=function(){
-    var st=S[i];
+    if(st.request!==request)return;
     st.url=url;st.name=name||('阶段'+(i+1));
     analyze(im,st);
     var th=$('ci-thumb-'+i);
@@ -4310,7 +4415,8 @@ function loadImg(url,name,i){
     $('ci-up-'+i).textContent='↻ 换图';
     $('ci-clear-'+i).style.display='';
     $('ci-status-'+i).textContent=(st.waterFrac>0.18?'水域明显':'模型已生成')+' · 拖动画布旋转';
-    save();drawAll();
+    if(!restoring)save();
+    drawAll();
   };
   im.src=url;
 }
@@ -4331,8 +4437,9 @@ META.forEach(function(m,i){
     rd.readAsDataURL(f);
     this.value='';
   });
-  $('ci-clear-'+i).addEventListener('click',function(){
+  function clearStage(){
     var st=S[i];
+    st.request=null;st.name='';
     st.ready=false;st.url='';st.H=null;st.waterFrac=0;
     $('ci-thumb-'+i).style.display='none';
     $('ci-slot-'+i).classList.add('empty');
@@ -4342,6 +4449,10 @@ META.forEach(function(m,i){
     var cv=$('ci-cv-'+i);
     cv.getContext('2d').clearRect(0,0,cv.width||1,cv.height||1);
     $('ci-status-'+i).textContent='未上传 · '+m.hint;
+  }
+  S[i].clear=clearStage;
+  $('ci-clear-'+i).addEventListener('click',function(){
+    clearStage();
     save();
   });
   /* 拖动同步旋转 */
@@ -4364,10 +4475,16 @@ $('ci-auto').addEventListener('click',function(){
 });
 window.addEventListener('resize',function(){if($('v-compare').classList.contains('on'))drawAll();});
 /* 恢复本机缓存 */
-try{
+window.__ciRestore=function(keys){
+  if(!keys.includes(KEY))return;
   var saved=JSON.parse(localStorage.getItem(KEY)||'null');
-  if(saved&&saved.length===3)saved.forEach(function(r,i){if(r&&r.url)loadImg(r.url,r.name||META[i].name,i);});
-}catch(e){}
+  S.forEach(function(st,i){
+    var r=saved&&saved[i];
+    st.clear();
+    if(r&&r.url)loadImg(r.url,r.name||META[i].name,i,true);
+  });
+};
+try{if(localStorage.getItem(KEY))window.__ciRestore([KEY]);}catch(e){}
 /* 第53轮增强：桥接给「形变分析」照片卡——同一套建模管线为上传照片生成近似沙盘 */
 window.__ciBuildFromURL=function(url,cb){
   if(!url){cb(null);return;}
@@ -4552,8 +4669,13 @@ var daMode='demo';     // demo | live
    导致启动恢复 IIFE 实际调到上传版（url=undefined→Image onerror→返回 undefined），刷新后本机照片永不恢复。
    更名 daReadPhotoCache 以消除覆盖。 */
 function daReadPhotoCache(){try{var s=localStorage.getItem(DA_PHOTO_KEY);if(s)return JSON.parse(s);}catch(e){}return {url:'',geom:null,rec:null};}
+var photoDraft=false;
+['phDate','phSub','phDisp','phDam'].forEach(function(id){
+  $(id).addEventListener('input',function(){photoDraft=true;});
+});
 function daSavePhoto(){
-  try{localStorage.setItem(DA_PHOTO_KEY,JSON.stringify(daPhoto));}
+  photoDraft=false;
+  try{syncStore(DA_PHOTO_KEY,JSON.stringify(daPhoto));}
   catch(e){
     /* 第74轮：配额溢出不再静默——给用户可见提示（原 try/catch 吞错会让刷新恢复链静默失效） */
     if(e&&(e.name==='QuotaExceededError'||e.code===22||e.code===1014)){toast('本机存储空间已满：照片可能无法在刷新后恢复，请删除旧照片或换用更小图片');}
@@ -4671,7 +4793,8 @@ function pmBuild(cb){
   pmUrl=daPhoto.url;pmSt=null;
   if(!daPhoto.url){cb(null);return;}
   if(typeof window.__ciBuildFromURL!=='function'){cb(null);return;}
-  window.__ciBuildFromURL(daPhoto.url,function(st){pmSt=st;cb(st);});
+  var url=daPhoto.url;
+  window.__ciBuildFromURL(url,function(st){if(daPhoto.url===url){pmSt=st;cb(st);}});
 }
 function pmDrawInto(cv,st,ang){
   if(!cv)return;
@@ -4696,6 +4819,8 @@ function pmRenderCard(){
 window.__ciDashSlotRender=function(ang){
   var box=$('ci-box-dash');if(!box)return;
   if(!daPhoto.url){
+    var cv=$('ci-cv-dash');
+    cv.getContext('2d').clearRect(0,0,cv.width,cv.height);
     $('ci-none-dash').style.display='';
     $('ciDashStatus').textContent='来自「形变分析」页上传的照片 · 未上传时为空';
     return;
@@ -4869,7 +4994,7 @@ $('photoClear').addEventListener('click',function(){
   var pd=photoRecTarget(),tgtName=(damData[pd].name||'坝体').replace('◈','');
   if(!confirm('清除照片及其生成的形变数据（仅'+tgtName+'，其他坝不受影响），恢复演示数据？'))return;
   daPhoto={url:'',geom:null,rec:null};
-  try{localStorage.removeItem(DA_PHOTO_KEY);}catch(e){}
+  photoDraft=false;try{syncStore(DA_PHOTO_KEY,null);}catch(e){}
   
   var tgt=damData[pd];
   tgt.recs=tgt.recs.filter(function(r){return !r.photo;});
@@ -4882,18 +5007,548 @@ $('photoClear').addEventListener('click',function(){
   daRenderPhoto();toast('已清除'+tgtName+'的照片数据，恢复演示数据');
 });
 /* 启动时恢复本机照片 */
-(function(){var p=daReadPhotoCache();if(p&&p.url){daPhoto=p;if(!daDemoSnap)daDemoSnap=JSON.parse(JSON.stringify(damData));daRenderPhoto();}})();
+
 /* 第52轮：填充「所属坝体」下拉（照片按所选坝写入） */
 (function(){
   var sel=$('phDam');if(!sel)return;
   sel.innerHTML=damData.map(function(d,i){return '<option value="'+i+'">'+(d.name||('坝体'+(i+1))).replace('◈','')+'</option>';}).join('');
-  if(daPhoto.rec&&daPhoto.rec.dam!==undefined)sel.value=String(daPhoto.rec.dam);
+  restoreCloudData([DA_PHOTO_KEY]);
 })();
 
 /* ============ 启动 ============ */
 window.addEventListener('resize',function(){drawTrend();if($('v-model').classList.contains('on')&&window.__m3Redraw)window.__m3Redraw();if($('v-dash').classList.contains('on'))drawAllTerrain();if($('v-compare').classList.contains('on')){drawCompare();renderForecast();}if($('v-dam').classList.contains('on'))renderDam();});
 renderLedgers();
 requestAnimationFrame(function(){drawTrend();syncDashMetrics();renderDam();drawAllTerrain();initCmpDatePick();setCmpByDate(damData[0].recs[damData[0].recs.length-1].d);renderForecast();});
+
+// localStorage already contains the validated snapshot. Never call a save handler here.
+function restoreCloudData(changedKeys){
+  var ledger=changedKeys.includes(LS_KEY),dams=changedKeys.includes(DAM_KEY);
+  var photo=changedKeys.includes(DA_PHOTO_KEY);
+  if(ledger){
+    hazards=load();
+    renderLedgers();
+    if($('searchPop').classList.contains('show'))showSearch($('searchInput').value);
+    var drawer=$('hzDrawerWrap');
+    if(drawer){
+      var id=drawer.dataset.record;
+      if(hazards.some(function(h){return h.id===id;}))openHazardDetail(id);
+      else closeHazardDetail(true);
+    }
+  }
+  if(dams){
+    damData=loadDams();
+    drawTrend();
+    renderDam();
+    drawAllTerrain();
+    initCmpDatePick();
+    var recs=damData[0].recs;
+    setCmpByDate(recs[recs.length-1].d);
+    renderForecast();
+  }
+  if(ledger||dams)loopRender();
+  if(photo){
+    var selected=$('phDam').value;
+    daPhoto=daReadPhotoCache();
+    daDemoSnap=null;
+    pmSt=pmUrl=null;
+    daRenderPhoto();
+    if(photoDraft)$('phDam').value=selected;
+    else{
+      $('phDam').value=String(photoRecTarget());
+      $('phDate').value=daPhoto.rec?daPhoto.rec.d:'';
+      $('phSub').value=daPhoto.rec?daPhoto.rec.sub:'';
+      $('phDisp').value=daPhoto.rec?daPhoto.rec.disp:'';
+    }
+    if($('v-compare').classList.contains('on'))window.__ciRedraw();
+  }
+  if(photo||dams){
+    var rec=daPhoto.rec,target=damData[photoRecTarget()];
+    var live=!!daPhoto.url&&(!rec||target.recs.some(function(r){
+      return r.photo&&r.d===rec.d&&r.sub===rec.sub&&r.disp===rec.disp;
+    }));
+    daMode=live?'live':'demo';
+    $('photoModeDemo').classList.toggle('on',!live);
+    $('photoModeLive').classList.toggle('on',live);
+    $('photoStatus').className='photo-status'+(live?' live':'');
+    $('photoStatus').textContent=live?
+      (rec?'当前：照片判读 · 已写入'+target.name.replace('◈','')+'本期复测（'+rec.d+'）':'当前：照片判读 · 几何初判（尚未生成形变数据）'):
+      '当前：演示数据'+(daPhoto.url?'（照片已保留，可切回）':'（未上传照片）');
+  }
+  window.__m3Restore(changedKeys);
+  window.__ciRestore(changedKeys);
+}
+
+(function () {
+  'use strict';
+
+  // Validate the stored strings without normalizing or rewriting the shared payload.
+function validateSnapshot(s) {
+  const keys = ['damHazards_v4', 'damMonitor_v3', 'm3_uploaded_image_v1', 'cmp_stage_imgs_v1', 'daPhoto_v1'];
+  function check(ok, message = '同步数据不完整或格式不兼容，请检查来源设备。') {
+    if (!ok) throw new Error(message);
+  }
+  function fields(obj, required, optional = []) {
+    check(obj !== null && typeof obj === 'object' && !Array.isArray(obj));
+    check(required.every(k => Object.prototype.hasOwnProperty.call(obj, k)));
+    check(Object.keys(obj).every(k => required.includes(k) || optional.includes(k)));
+  }
+  function text(value) {
+    // The assessment includes numeric comparisons such as "<50". Escape at render time too.
+    check(typeof value === 'string' && !/[\x00-\x08\x0b\x0c\x0e-\x1f]|<[a-z!?/]|"\s*[\w:-]+\s*=/i.test(value),
+      '同步数据含有异常标记或非文本字段，请检查记录内容。');
+  }
+  function number(value, max = Number.MAX_SAFE_INTEGER) {
+    check(Number.isFinite(value) && value >= 0 && value <= max);
+  }
+  function date(value, withYear) {
+    text(value);
+    const iso = withYear ? value : '2000-' + value; // allow a leap day in MM-DD
+    const day = new Date(iso);
+    check(/^\d{4}-\d{2}-\d{2}$/.test(iso) && Number.isFinite(day.getTime()) &&
+      day.toISOString().slice(0, 10) === iso, '同步数据含有无效日期，请检查上报和复测记录。');
+  }
+  function record(r, dam) {
+    fields(r, ['d', 'stage', 'pile', 'sub', 'disp', 'wl', 'lake'], ['photo', 'dam']);
+    date(r.d, false);
+    check(r.stage === 'cut' || (r.stage === 'pile' && r.sub === 0));
+    number(r.pile, 500);
+    number(r.sub, 2000);
+    number(r.disp, 2000);
+    if (r.wl !== null) number(r.wl, 500);
+    if (r.lake !== null) number(r.lake);
+    if (r.photo !== undefined) check(r.photo === true && r.stage === 'cut');
+    if (r.dam !== undefined) check(r.photo === true && r.dam === dam);
+  }
+  function image(url) {
+    const error = '同步图片损坏或格式不支持，请改用 JPEG、PNG 等位图。';
+    check(typeof url === 'string', error);
+    const match = /^data:image\/([a-z0-9.+-]+);base64,([a-z0-9+/]+={0,2})$/i.exec(url);
+    check(match && match[2].length >= 24 && match[2].length % 4 === 0, error);
+    // Reject non-raster data even if its MIME label was changed.
+    const head = atob(match[2].slice(0, 48));
+    const mime = match[1].toLowerCase();
+    check((/^(jpeg|jpg|pjpeg)$/.test(mime) && head.startsWith('\xff\xd8\xff')) ||
+      (/^(png|x-png|apng)$/.test(mime) && head.startsWith('\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR')) ||
+      (mime === 'webp' && /^RIFF[\s\S]{4}WEBPVP8/.test(head)) ||
+      (mime === 'gif' && /^GIF8[79]a/.test(head)) ||
+      (/^(bmp|x-ms-bmp)$/.test(mime) && head.startsWith('BM')) ||
+      (/^(avif|heic|heif)$/.test(mime) && /^ftyp(avif|avis|heic|heix|mif1|msf1)/.test(head.slice(4))) ||
+      (mime === 'tiff' && /^(II\x2a\x00|MM\x00\x2a)/.test(head)) ||
+      (/^(x-icon|vnd\.microsoft\.icon)$/.test(mime) && head.startsWith('\x00\x00\x01\x00')), error);
+  }
+
+  fields(s, keys);
+  const ids = new Set();
+  for (const key of keys) {
+    const raw = s[key];
+    if (raw === null) continue;
+    check(typeof raw === 'string');
+    if (key === 'm3_uploaded_image_v1') {
+      image(raw);
+      continue;
+    }
+    let value;
+    try { value = JSON.parse(raw); }
+    catch { throw new Error('同步数据无法解析，请检查来源设备上的记录。'); }
+    if (key === 'damHazards_v4') {
+      check(Array.isArray(value));
+      for (const h of value) {
+        fields(h, ['id', 'slope', 'type', 'loc', 'level', 'status', 'date', 'desc'],
+          ['src', 'owner', 'due', 'dueDate', 'mode', 'dyn', 'upd', 'log', 'closeLoop']);
+        for (const k of Object.keys(h)) if (k !== 'log' && k !== 'closeLoop') text(h[k]);
+        check(/^YH-\d{4}-\d+$/.test(h.id) && !ids.has(h.id));
+        ids.add(h.id);
+        check(['高', '中', '低'].includes(h.level));
+        check(['已派单', '待复核', '复核中', '已销号'].includes(h.status));
+        if (h.date) date(h.date, true); // manual reports allow an empty date
+        if (h.dueDate) date(h.dueDate, true);
+        if (h.mode !== undefined) check(['monitor', 'emergency'].includes(h.mode));
+        if (h.log !== undefined) {
+          check(Array.isArray(h.log));
+          for (const item of h.log) {
+            fields(item, ['s', 't']);
+            text(item.s);
+            text(item.t);
+          }
+        }
+        if (h.closeLoop !== undefined) {
+          fields(h.closeLoop, ['sign', 'arrive', 'progress', 'gap', 'next', 'blame']);
+          Object.values(h.closeLoop).forEach(text);
+        }
+      }
+    } else if (key === 'damMonitor_v3') {
+      check(Array.isArray(value) && value.length === 3);
+      value.forEach((d, i) => {
+        fields(d, ['name', 'H', 'V', 'threshold', 'recs']);
+        text(d.name);
+        for (const k of ['H', 'V', 'threshold']) {
+          number(d[k]);
+          check(d[k] > 0);
+        }
+        check(Array.isArray(d.recs) && d.recs.length > 0);
+        d.recs.forEach(r => record(r, i));
+      });
+    } else if (key === 'cmp_stage_imgs_v1') {
+      check(Array.isArray(value) && value.length === 3);
+      for (const slot of value) {
+        fields(slot, ['url', 'name']);
+        text(slot.name);
+        if (slot.url !== '') image(slot.url);
+      }
+    } else if (key === 'daPhoto_v1') {
+      fields(value, ['url', 'geom', 'rec'], ['dam']);
+      if (value.url === '') check(value.geom === null && value.rec === null);
+      else image(value.url);
+      if (value.geom !== null) {
+        fields(value.geom, ['waterPct', 'axisTxt', 'damTxt']);
+        number(value.geom.waterPct, 100);
+        text(value.geom.axisTxt);
+        text(value.geom.damTxt);
+      }
+      if (value.dam !== undefined) check([0, 1, 2].includes(value.dam));
+      if (value.rec !== null) {
+        const dam = value.dam ?? value.rec.dam ?? 0;
+        check([0, 1, 2].includes(dam));
+        record(value.rec, dam);
+        check(value.rec.photo === true);
+      }
+    }
+  }
+}
+
+
+  const fields = ['damHazards_v4', 'damMonitor_v3', 'm3_uploaded_image_v1', 'cmp_stage_imgs_v1', 'daPhoto_v1'];
+  const stateKey = 'xyyj_sync_v1';
+  const dialog = $('syncDialog');
+  const encoder = new TextEncoder();
+  let running = false, conflict = null, timer = 0, rerun = false;
+  const failed = new Set();
+
+  function snapshot() {
+    return Object.fromEntries(fields.map(k => [k, localStorage.getItem(k)]));
+  }
+  function same(a, b) {
+    return fields.every(k => a[k] === b[k]);
+  }
+  function state() {
+    const s = JSON.parse(localStorage.getItem(stateKey));
+    if (s && (!/^[a-f0-9]{32}$/.test(s.code) || !Number.isSafeInteger(s.version) || s.version < 0 || !s.hash))
+      throw new Error('配对信息已损坏，请断开本机并重新连接。');
+    return s;
+  }
+  function status(label, message, tone = '') {
+    $('syncLabel').textContent = label;
+    $('syncOpen').dataset.tone = tone;
+    $('syncOpen').title = '多设备云同步 · ' + message;
+    $('syncNotice').textContent = message;
+    $('syncNotice').dataset.tone = tone;
+  }
+  function showState() {
+    const s = state();
+    $('syncJoin').hidden = !!(s || conflict);
+    $('syncConnected').hidden = !s || !!conflict;
+    $('syncConflict').hidden = !conflict;
+    $('syncDate').textContent = s?.updatedAt ? '云端最近更新　' + new Date(s.updatedAt).toLocaleString('zh-CN',{hour12:false}) : '云端尚无记录';
+    if (!s && !conflict) status('云同步', '未配对，记录仅保存在这台设备上。');
+  }
+  function displayError(e) {
+    const msg = e.name === 'QuotaExceededError' ? '本机空间不足，请清理空间后重试。' :
+      e.name === 'SecurityError' ? '浏览器禁止保存数据，请允许此站点使用本地存储。' :
+      e instanceof TypeError || e.name === 'AbortError' ? '暂时无法连接云端。请检查网络，已配对设备联网后会自动重试。' :
+      e.message || '同步未完成，请稍后重试。';
+    status('需处理', msg, 'warn');
+  }
+  function schedule(wait = 900) {
+    clearTimeout(timer);
+    timer = setTimeout(() => synchronize(), wait);
+  }
+  function write(k, v) {
+    if (v === null) localStorage.removeItem(k);
+    else localStorage.setItem(k, v);
+  }
+  window.syncStore = function(k, v) {
+    try {
+      write(k, v);
+      failed.delete(k);
+      if (state() && !conflict) {
+        status('待同步', '已保存到本机，正在等待上传。');
+        schedule();
+      }
+    } catch (e) {
+      failed.add(k);
+      displayError(e);
+      setTimeout(() => toast('本机保存失败，请检查浏览器存储空间后重新保存。'), 100);
+      throw e;
+    }
+  };
+
+  // Independent domain-separated keys. Only the verifier's preimage travels over HTTPS.
+  const digest = text => crypto.subtle.digest('SHA-256', encoder.encode(text));
+  async function hash(text) {
+    return Array.from(new Uint8Array(await digest(text)), b => b.toString(16).padStart(2, '0')).join('');
+  }
+  async function secret(code) {
+    return crypto.subtle.importKey('raw', await digest('xyyj:key:v1:' + code), 'AES-GCM', false, ['encrypt','decrypt']);
+  }
+  function params(iv, version) {
+    return {name:'AES-GCM', iv, additionalData:encoder.encode('xyyj:v1:' + version)};
+  }
+  async function seal(code, version, plain) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ciphertext = await crypto.subtle.encrypt(params(iv, version), await secret(code), encoder.encode(plain));
+    const bytes = new Uint8Array(12 + ciphertext.byteLength);
+    bytes.set(iv);
+    bytes.set(new Uint8Array(ciphertext), 12);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i+8192));
+    return btoa(binary);
+  }
+  async function unseal(code, remote) {
+    let data;
+    try {
+      const bytes = Uint8Array.from(atob(remote.data), c => c.charCodeAt(0));
+      const plain = await crypto.subtle.decrypt(params(bytes.subarray(0,12), remote.version), await secret(code), bytes.subarray(12));
+      data = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(plain));
+    } catch {
+      throw new Error('无法验证云端数据，本机内容已保留。请检查配对码和版本。');
+    }
+    validateSnapshot(data);
+    return data;
+  }
+
+  async function api(code, version, data) {
+    if (location.origin !== 'https://xyyj.iclarks.com' && !['127.0.0.1','localhost'].includes(location.hostname))
+      throw new Error('请在 https://xyyj.iclarks.com 打开云同步。');
+    if (!crypto.subtle) throw new Error('此浏览器不支持安全加密，请使用新版浏览器打开 HTTPS 网站。');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 35000);
+    try {
+      const options = {mode:'same-origin',credentials:'omit',redirect:'error',cache:'no-store',signal:controller.signal,
+        headers:{Authorization:'Bearer ' + await hash('xyyj:auth:v1:' + code)}};
+      if (data) {
+        options.method = 'PUT';
+        options.headers['Content-Type'] = 'application/json';
+        options.body = JSON.stringify({version, data});
+      }
+      const res = await fetch('/api/sync' + (data ? '' : '?since=' + version), options);
+      if (res.status === 401) throw new Error('配对码无效或已撤销，请检查后重试。');
+      if (res.status === 413) throw new Error('同步内容过大，请缩小图片后重试。');
+      if (res.status === 409) {
+        schedule(500);
+        throw new Error('其他设备刚更新了记录，请重新同步并核对版本。');
+      }
+      if (!res.ok || !res.headers.get('Content-Type')?.includes('application/json'))
+        throw new Error('同步服务暂时不可用，本机数据已保留。');
+      const result = await res.json();
+      if (!Number.isSafeInteger(result.version) || result.version < version ||
+          (data && result.version !== version + 1) || (!data && result.version > version && !result.data))
+        throw new Error('云端版本异常，请稍后重试。');
+      return result;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function summarize(o) {
+    const records = JSON.parse(o.damHazards_v4 || 'null');
+    const dams = JSON.parse(o.damMonitor_v3 || 'null');
+    const photos = Number(!!o.daPhoto_v1) + Number(!!o.m3_uploaded_image_v1)
+      + JSON.parse(o.cmp_stage_imgs_v1 || '[]').filter(r => r.url).length;
+    return (records ? records.length + ' 条隐患' : '示例台账') + '，' +
+      (dams ? dams.reduce((n,d)=>n+d.recs.length,0) + ' 条监测' : '示例监测') + '，' + photos + ' 张图';
+  }
+  function choose(code, local, cloud, remote) {
+    conflict = {code,local,cloud,version:remote.version};
+    $('syncLocalInfo').textContent = '本机　' + summarize(local);
+    $('syncRemoteInfo').textContent = '云端　' + summarize(cloud) + ' · ' + new Date(remote.updatedAt).toLocaleString('zh-CN',{hour12:false});
+    status('需选择','两端记录不同，已暂停自动同步，暂未覆盖任何一端。','warn');
+    showState();
+  }
+
+  // Apply a complete snapshot or put all five keys back on storage quota/validation failure.
+  function commit(meta, local, next) {
+    const changes = fields.filter(k => local[k] !== next[k]);
+    const old = localStorage.getItem(stateKey);
+    const raw = JSON.stringify(meta);
+    if (!changes.length && old === raw) return;
+    try {
+      for (const k of changes) localStorage.removeItem(k);
+      for (const k of changes) write(k, next[k]);
+      localStorage.setItem(stateKey, raw);
+      if (changes.length) restoreCloudData(changes);
+    } catch(e) {
+      for (const k of changes) localStorage.removeItem(k);
+      write(stateKey, old);
+      for (const k of changes) write(k, local[k]);
+      if (changes.length) restoreCloudData(changes);
+      throw e;
+    }
+  }
+  async function synchronize(pairCode, choice) {
+    if (running) { rerun = true; return; }
+    if (conflict && !choice) return;
+    running = true;
+    const buttons = dialog.querySelectorAll('button:not(#syncClose)');
+    try {
+      const before = localStorage.getItem(stateKey);
+      const s = state();
+      const code = pairCode || s?.code;
+      if (!code) return;
+      if (failed.size) throw new Error('本机有未能保存的内容，请先重新保存。');
+      if (!/^[a-f0-9]{32}$/.test(code)) throw new Error('请输入文件中的完整配对码。');
+      if (s && s.code !== code) throw new Error('配对信息已改变，请重新打开云同步。');
+      const local = snapshot();
+      const baseVersion = s?.version || 0;
+      const stable = () => localStorage.getItem(stateKey) === before && same(local, snapshot()) && !failed.size;
+      buttons.forEach(b => b.disabled = true);
+      if (pairCode || dialog.open) status('同步中','正在安全连接并核对两端记录…');
+      const remote = await api(code, baseVersion);
+      const localText = JSON.stringify(local);
+      const localHash = await hash(localText);
+      const dirty = s ? s.hash !== localHash : fields.some(k => local[k] !== null);
+      const cloud = remote.version > baseVersion ? await unseal(code, remote) : null;
+      if (!stable()) {
+        if (!s) throw new Error('本机数据刚刚变化，请重新连接。');
+        rerun = true;
+        return;
+      }
+      let selected = local;
+      let result = remote;
+      let upload = dirty;
+      if (cloud) {
+        upload = false;
+        if (!same(local, cloud)) {
+          if (!dirty) selected = cloud;
+          else if (!choice || conflict.version !== remote.version || !same(local, conflict.local)) {
+            validateSnapshot(local);
+            choose(code, local, cloud, remote);
+            return;
+          } else if (choice === 'cloud') selected = cloud;
+          else upload = true;
+        }
+      }
+      if (selected !== local && document.querySelector('#editMask.show,#damMask.show')) {
+        status('待同步','请先完成或关闭正在编辑的表单，再同步云端更新。','warn');
+        return;
+      }
+      if (upload) {
+        validateSnapshot(local);
+        const data = await seal(code, remote.version + 1, localText);
+        if (!stable()) {
+          if (!s) throw new Error('本机数据刚刚变化，请重新连接。');
+          rerun = true;
+          return;
+        }
+        result = await api(code, remote.version, data);
+      }
+      const fingerprint = selected === local ? localHash : await hash(JSON.stringify(selected));
+      if (localStorage.getItem(stateKey) !== before || (!upload && !stable()) ||
+          (selected !== local && document.querySelector('#editMask.show,#damMask.show'))) {
+        if (!s) throw new Error('本机记录已变化，请重新连接并核对。');
+        rerun = true;
+        return;
+      }
+      // An edit made during a PUT stays on disk. The committed hash schedules its next PUT.
+      const pending = upload && !stable();
+      commit({code,version:result.version,updatedAt:result.updatedAt,hash:fingerprint}, local, selected);
+      conflict = null;
+      $('syncCode').value = '';
+      showState();
+      if (failed.size) {
+        status('需处理','有修改未能保存在本机，请重新保存。','warn');
+      } else if (pending) {
+        status('待同步','还有新修改，稍后继续上传。');
+        rerun = true;
+      } else {
+        status('已同步', result.version ? '此设备已连接。保存后自动上传，页面打开时定期获取更新。' :
+          '已配对，云端尚无记录。首次保存后会自动上传。', 'ok');
+      }
+    } catch(e) {
+      displayError(e);
+    } finally {
+      buttons.forEach(b => b.disabled = false);
+      running = false;
+      if (rerun) { rerun = false; schedule(450); }
+    }
+  }
+
+  $('syncOpen').onclick = () => {
+    dialog.showModal();
+    if (!$('syncJoin').hidden) $('syncCode').focus();
+  };
+  $('syncClose').onclick = () => dialog.close();
+  dialog.addEventListener('close', () => {
+    $('syncCode').value = '';
+    if (conflict && !localStorage.getItem(stateKey)) { conflict = null; showState(); }
+  });
+  $('syncImport').onclick = () => $('syncFile').click();
+  $('syncFile').onchange = async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 128) return status('云同步','请选择配对码文本文件。','warn');
+    try {
+      $('syncCode').value = (await file.text()).trim();
+      status('云同步','已读取配对码，点击“连接并同步”开始。');
+    } catch { status('云同步','文件无法读取，请复制配对码并粘贴。','warn'); }
+  };
+  $('syncPair').onclick = () => synchronize($('syncCode').value.toLowerCase().replace(/[\s-]/g,'') || 'invalid');
+  $('syncCode').onkeydown = e => { if (e.key === 'Enter') $('syncPair').click(); };
+  $('syncNow').onclick = () => synchronize();
+  $('syncLeave').onclick = () => {
+    if (!confirm('断开后将移除本机保存的配对码。已保存的本机和云端记录都会保留。')) return;
+    localStorage.removeItem(stateKey);
+    $('syncCode').value = '';
+    conflict = null;
+    showState();
+  };
+  $('syncPull').onclick = () => {
+    if (confirm('确认使用云端版本替换本机全部同步内容？')) synchronize(conflict.code,'cloud');
+  };
+  $('syncPush').onclick = () => {
+    if (confirm('确认用本机版本替换云端全部同步内容？其他已连接的设备也会收到这些变更。')) synchronize(conflict.code,'local');
+  };
+  $('syncBackup').onclick = () => {
+    const file = new Blob([JSON.stringify({local:conflict.local,cloud:conflict.cloud}, null, 2)],{type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = 'xyyj-backup-' + Date.now() + '.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href),60000);
+  };
+  $('syncCancel').onclick = () => dialog.close();
+
+  let changed = new Set(), changeTimer;
+  window.addEventListener('storage', e => {
+    if (e.key !== stateKey && !fields.includes(e.key) && e.key !== null) return;
+    if (fields.includes(e.key)) changed.add(e.key);
+    if (e.key === null) changed = new Set(fields);
+    clearTimeout(changeTimer);
+    changeTimer = setTimeout(() => {
+      try {
+        if (changed.size) {
+          validateSnapshot(snapshot());
+          restoreCloudData([...changed]);
+          changed.clear();
+        }
+        conflict = null;
+        showState();
+        schedule();
+      } catch(e) { displayError(e); }
+    }, 150);
+  });
+  window.addEventListener('online', () => schedule(100));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(100); });
+  setInterval(() => { if (!document.hidden && !running) synchronize(); }, 20000);
+  try {
+    showState();
+    if (state()) {
+      status('同步中','正在检查云端更新…');
+      schedule(100);
+    }
+  } catch(e) { displayError(e); }
+})();
+
 </script>
 </body>
 </html>
