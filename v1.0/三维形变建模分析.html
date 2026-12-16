@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>堰塞体三维形变建模分析</title>
+<style>
+:root{
+  --bg:#f2f5f9; --panel:#fff; --line:#e6ebf2; --txt:#1f2937; --dim:#7b8794;
+  --blue:#2563eb; --blue2:#3b82f6; --cyan:#06b6d4; --red:#ef4444; --amber:#f59e0b; --green:#10b981;
+  --shadow:0 1px 3px rgba(16,24,40,.06),0 1px 2px rgba(16,24,40,.04);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--txt);font-size:14px;line-height:1.5;-webkit-tap-highlight-color:transparent}
+.app{max-width:1440px;margin:0 auto;padding:0 16px 40px}
+.topbar{display:flex;align-items:center;gap:14px;height:60px;position:sticky;top:0;z-index:30;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);margin:0 -16px;padding:0 20px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:16px;white-space:nowrap}
+.brand .logo{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,var(--blue),var(--cyan));display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:800}
+.topbar .desc{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:16px;margin-top:16px}
+.card h3{font-size:15px;font-weight:700;margin-bottom:2px;display:flex;align-items:center;gap:8px}
+.card .sub{font-size:12px;color:var(--dim);margin-bottom:12px;line-height:1.6}
+.tagline{font-size:11px;color:var(--blue);background:#eff5ff;border:1px solid #dbe7ff;border-radius:6px;padding:1px 7px;font-weight:700}
+.model-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,.9fr);gap:16px}
+@media(max-width:980px){.model-grid{grid-template-columns:1fr}}
+.terrain-box{position:relative;width:100%;height:420px;border-radius:10px;background:linear-gradient(180deg,#f8fbff,#eef3fa);overflow:hidden;cursor:grab;border:1px solid #eef2f7}
+.terrain-box:active{cursor:grabbing}
+.terrain-box canvas{width:100%;height:100%;display:block}
+.terrain-badge{position:absolute;top:8px;left:9px;font-size:11px;background:rgba(255,255,255,.92);color:var(--dim);padding:4px 9px;border-radius:6px;border:1px solid var(--line);font-weight:600;z-index:2}
+.cbar{position:absolute;right:10px;top:10px;width:10px;height:150px;border-radius:5px;background:linear-gradient(to top,#2f7fd0 0%,#2e9c64 22%,#d9a441 55%,#f59e0b 100%);border:1px solid rgba(0,0,0,.08);z-index:2}
+.cbar-lb{position:absolute;right:24px;top:10px;height:150px;display:flex;flex-direction:column;justify-content:space-between;font-size:10px;color:var(--dim);z-index:2}
+.drag-tip{position:absolute;bottom:9px;left:10px;font-size:11px;color:var(--dim);background:rgba(255,255,255,.86);border-radius:6px;padding:3px 8px;z-index:2}
+.ctrl-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.stage-switch{display:flex;gap:6px;background:#f8fafc;border:1px solid var(--line);border-radius:9px;padding:3px}
+.stage-switch button{border:0;background:transparent;color:var(--dim);font-size:12px;font-weight:600;padding:6px 12px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.stage-switch button.on{background:var(--blue);color:#fff;box-shadow:0 2px 8px rgba(37,99,235,.22)}
+.ctrl-row label{font-size:12px;color:var(--dim);font-weight:600;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.range{flex:1;min-width:140px;accent-color:var(--blue)}
+.ctrl-row .range{max-width:230px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer;color:var(--txt)}
+.btn:hover{border-color:var(--blue2);color:var(--blue)}
+.btn.on{border-color:var(--blue);color:var(--blue);background:#eff5ff}
+.metric-row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+@media(max-width:680px){.metric-row{grid-template-columns:1fr 1fr}}
+.metric{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+.metric .k{font-size:11px;color:var(--dim)}
+.metric .v{font-size:19px;font-weight:800;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.metric .v small{font-size:11px;font-weight:600;color:var(--dim)}
+.metric.warn .v{color:var(--red)}
+.state-box{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:13px;margin-bottom:12px}
+.state-box .stage{font-weight:800;font-size:14px;margin-bottom:6px}
+.state-box .txt{font-size:12px;color:var(--dim);line-height:1.75}
+.state-list{margin-top:12px}
+.state-list div{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:12px}
+.state-list div:last-child{border-bottom:0}
+.state-list span:first-child{color:var(--dim)}
+.state-list b{font-family:ui-monospace,monospace}
+.hint{font-size:12px;color:var(--dim);background:#eff5ff;border:1px solid #dbe7ff;border-radius:8px;padding:9px 11px;margin-top:10px;line-height:1.7}
+.twins{display:flex;gap:12px}
+.twin{flex:1;min-width:0;cursor:pointer}
+.twin .lb{font-size:12px;color:var(--dim);text-align:center;margin-bottom:6px;font-weight:600}
+.twin .terrain-box{height:190px}
+.twin.on .terrain-box{outline:2px solid var(--blue);outline-offset:1px}
+@media(max-width:680px){.twins{flex-direction:column}.twin .terrain-box{height:230px}}
+.compare-head{display:flex;align-items:center;gap:11px;flex-wrap:wrap;margin-bottom:12px}
+.compare-head .lbl{font-size:12px;font-weight:700;white-space:nowrap}
+.date-lb{font-family:ui-monospace,monospace;color:var(--blue);font-weight:800;min-width:48px}
+select{height:34px;border:1px solid var(--line);border-radius:8px;padding:0 9px;font-size:12px;background:#fff;color:var(--txt);outline:none;max-width:220px}
+select:focus{border-color:var(--blue2)}
+.compare-stage{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.compare-stage .terrain-box{height:300px}
+@media(max-width:1100px){.compare-stage{grid-template-columns:1fr 1fr}}
+@media(max-width:680px){.compare-stage{grid-template-columns:1fr}.compare-stage .terrain-box{height:250px}}
+.stage-lb{font-size:12px;color:var(--dim);margin-bottom:6px;text-align:center;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
+.stage-badge{display:inline-block;padding:2px 7px;border-radius:5px;font-size:11px;font-weight:700;color:#fff}
+.stage-badge.pre{background:#16a34a}.stage-badge.mid{background:#d97706}.stage-badge.post{background:#dc2626}
+.stage-desc{font-size:11px;color:var(--dim);line-height:1.55;text-align:center;margin-top:7px;min-height:34px}
+.foot{text-align:center;color:var(--dim);font-size:11px;margin-top:22px}
+.toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%) translateY(20px);background:#1f2937;color:#fff;padding:10px 18px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;z-index:80}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span class="logo">3D</span><span>堰塞体三维形变建模分析</span></div>
+    <div class="desc">滑坡堵河 → 堆积成坝 → 漫顶冲刷 → 泄流槽下切 · 可旋转三维形态演化</div>
+  </header>
+
+  <div class="card">
+    <h3>三维实体模型 <span class="tagline">独立建模视图</span></h3>
+    <div class="sub">算法三维场景：V 型河谷 + 蜿蜒河道 + 滑坡物源 + 堰塞坝体 + 上游堰塞湖 · 拖拽画面可旋转视角</div>
+    <div class="model-grid">
+      <div>
+        <div class="terrain-box" id="tb-main">
+          <div class="terrain-badge" id="modelBadge">10-08 复测期 · 下切 38mm</div>
+          <div class="cbar-lb"><span>已下切</span><span>基线</span></div>
+          <div class="cbar"></div>
+          <canvas id="terrainMain"></canvas>
+          <div class="drag-tip">按住拖拽旋转 · 双指/滑块调整视角</div>
+        </div>
+        <div class="ctrl-row">
+          <div class="stage-switch" id="stageSwitch">
+            <button data-stage="pre">灾害前</button>
+            <button data-stage="base">灾害中（基线）</button>
+            <button data-stage="post" class="on">灾害后（复测）</button>
+          </div>
+          <label>下切 <span id="subLb" style="color:var(--red);font-family:ui-monospace,monospace">38</span>mm
+            <input type="range" class="range" id="subRange" min="0" max="55" value="38">
+          </label>
+          <label>视角 <input type="range" class="range" id="rotRange" min="-180" max="180" value="36"></label>
+          <button class="btn" id="autoRot">自动旋转：关</button>
+          <button class="btn on" id="tagBtn">标注：开</button>
+        </div>
+        <div class="metric-row">
+          <div class="metric"><div class="k">变化区域面积</div><div class="v" id="mArea">1,399<small> m²</small></div></div>
+          <div class="metric warn"><div class="k">累计下切</div><div class="v" id="mSub">38<small> mm</small></div></div>
+          <div class="metric"><div class="k">模拟坝体高度</div><div class="v" id="mCrest">16.0<small> m</small></div></div>
+          <div class="metric"><div class="k">上游水位</div><div class="v" id="mLake" style="font-size:16px">显著回落</div></div>
+        </div>
+      </div>
+      <aside>
+        <div class="state-box">
+          <div class="stage" id="stateStage">灾害后 · 冲刷下切期</div>
+          <div class="txt" id="stateTxt">湖水漫顶后泄流槽不断下切，坝体被削低、上游水位回落。下切加速意味着坝体失稳风险上升。</div>
+          <div class="state-list">
+            <div><span>复测日期</span><b id="stateDate">10-08</b></div>
+            <div><span>演化阶段</span><b id="statePhase">冲刷下切</b></div>
+            <div><span>水平位移</span><b id="stateDisp">25 mm</b></div>
+            <div><span>监测等级</span><b id="stateLv" style="color:var(--red)">红色预警</b></div>
+          </div>
+        </div>
+        <div class="hint" style="margin-top:0">模型按实测复测序列驱动：<b>灾害前</b>为贯通河谷；<b>灾害中</b>为滑坡土石堵河、坝体达峰、上游壅水；<b>灾害后</b>按累计下切量在坝顶切出泄流槽并削低坝体。场景为二维高程场的可视化三维表达，非测绘级点云模型。</div>
+      </aside>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>两期模型形态对比</h3>
+    <div class="sub">基线期（坝体完整）与最新复测期（冲刷下切）· 点击缩略图切换查看</div>
+    <div class="twins">
+      <div class="twin on" data-phase="0">
+        <div class="lb" id="twinBaseLb">09-24 基线期 · 坝体达峰</div>
+        <div class="terrain-box"><canvas class="twinCv"></canvas></div>
+      </div>
+      <div class="twin" data-phase="1">
+        <div class="lb" id="twinNowLb">10-08 复测期 · 下切 38mm</div>
+        <div class="terrain-box"><canvas class="twinCv"></canvas></div>
+      </div>
+    </div>
+    <div class="hint" id="twinHint">当前：<b>基线期</b> — 滑坡土石堆积成坝、坝体达峰值，上游水位高涨逼近坝顶。</div>
+  </div>
+
+  <div class="card">
+    <h3>灾害演化三阶段三维回放</h3>
+    <div class="sub">拖动日期按实测下切序列回放"灾害后"形态 · 三个画面均可拖拽旋转视角</div>
+    <div class="compare-head">
+      <span class="lbl">回放日期</span>
+      <input type="range" class="range" id="phaseRange" min="0" max="100" value="82">
+      <span class="date-lb" id="phaseLb">10-08</span>
+      <select id="cmpDatePick"></select>
+      <button class="btn" id="cmpAutoRot">三图旋转：关</button>
+    </div>
+    <div class="sub" id="cmpDateSrc" style="margin:-4px 0 10px">堆积成坝 → 漫顶冲刷 · 按日期回放主坝演化</div>
+    <div class="compare-stage">
+      <div>
+        <div class="stage-lb"><span class="stage-badge pre">① 灾害前</span><span>正常河谷</span></div>
+        <div class="terrain-box"><canvas id="cmpPre"></canvas></div>
+        <div class="stage-desc">河道上下游贯通、两岸植被完整，下游已有居民村庄</div>
+      </div>
+      <div>
+        <div class="stage-lb"><span class="stage-badge mid">② 灾害中</span><span>09-15 滑坡堵河 → 达峰</span></div>
+        <div class="terrain-box"><canvas id="cmpBase"></canvas></div>
+        <div class="stage-desc">滑坡土石堆积成坝、上游壅水成湖，水位逼近坝顶</div>
+      </div>
+      <div>
+        <div class="stage-lb"><span class="stage-badge post">③ 灾害后</span><span><span id="cmpStageDate">10-08</span> 泄流冲刷 <span id="cmpSubLb" style="color:var(--red)"></span></span></div>
+        <div class="terrain-box"><canvas id="cmpNow"></canvas></div>
+        <div class="stage-desc">泄流槽下切、坝体削低、水位回落，白色为过流带</div>
+      </div>
+    </div>
+    <div class="metric-row" style="max-width:520px">
+      <div class="metric"><div class="k">该日变化区域面积</div><div class="v" id="cArea">1,399<small> m²</small></div></div>
+      <div class="metric warn"><div class="k">该日累计下切</div><div class="v" id="cSub">38<small> mm</small></div></div>
+    </div>
+    <div class="hint">日期落在实测区间内时线性插值，超出最后一期按近期速率外推（封顶 55mm 安全判据）。回放日期同时驱动上方主模型，便于对照单期形态与三阶段演化。</div>
+  </div>
+
+  <div class="foot">堰塞体三维形变建模分析 · 单文件离线运行 · 三维场景由高程场算法生成</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============ 基础工具与监测数据（从原平台抽取） ============ */
+var $=function(id){return document.getElementById(id);};
+function toast(m){var t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(function(){t.classList.remove('show');},2000);}
+var SAFE_SUB=55;
+function parseMD(s,baseYear){var p=s.split('-');var y=baseYear||new Date().getFullYear();return new Date(y,+p[0]-1,+p[1]);}
+function fmtMD(d){return ('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
+var damData=[{
+  name:'◈1 主坝（堆积体A）',H:24.3,V:12793,threshold:30,
+  recs:[
+    {d:'09-15',stage:'pile',pile:0,   sub:0, disp:0},
+    {d:'09-18',stage:'pile',pile:8.5, sub:0, disp:2},
+    {d:'09-21',stage:'pile',pile:16.2,sub:0, disp:5},
+    {d:'09-24',stage:'pile',pile:24.3,sub:0, disp:8},
+    {d:'09-28',stage:'cut', pile:24.3,sub:0, disp:10},
+    {d:'10-01',stage:'cut', pile:24.3,sub:8, disp:14},
+    {d:'10-04',stage:'cut', pile:24.3,sub:19,disp:19},
+    {d:'10-08',stage:'cut', pile:24.3,sub:38,disp:25}
+  ]
+}];
+function lastCutRec(){
+  var cut=damData[0].recs.filter(function(r){return r.stage==='cut'&&r.sub>0;});
+  return cut.length?cut[cut.length-1]:damData[0].recs[damData[0].recs.length-1];
+}
+function damLevel(d){
+  var last=d.recs[d.recs.length-1],v=Math.max(last.sub,last.disp);
+  if(v>=d.threshold)return '红色预警';
+  if(v>=d.threshold*0.6)return '橙色关注';
+  return '绿色稳定';
+}
+
+/* ============ 三维地形高程场与实景配色（原样抽取） ============ */
+function hash2(x,y){var n=Math.sin(x*127.1+y*311.7)*43758.5453;return n-Math.floor(n);}
+function riverC(y){return 0.20*Math.sin(y*2.3+0.4)-0.06*Math.sin(y*4.6);}
+function damScene(x,y,sub){
+  var rc=riverC(y),dx=x-rc;
+  function nz(fx,fy){return hash2(Math.floor(x*fx),Math.floor(y*fy))-0.5;}
+  var bank=0.44*Math.min(1,Math.abs(dx)/0.72);
+  var riverBed=-0.24*Math.exp(-(dx*dx)/0.020);
+  var h=0.12+bank+riverBed-0.10*y+0.03*Math.sin(x*8+y*5)*Math.sin(y*6);
+  if(sub<0){
+    var fb=1+nz(13,13)*0.06;
+    var riverNormal=riverBed<-0.085,c;
+    if(riverNormal){c='rgb('+Math.round(210*fb)+','+Math.round(190*fb)+','+Math.round(156*fb)+')';}
+    else{var t=Math.max(0,Math.min(1,(h-0.08)/0.55)),v=1+nz(46,46)*0.20+nz(13,13)*0.14;
+      c='rgb('+Math.round((52+66*t)*v)+','+Math.round((104+28*t)*v)+','+Math.round((50+24*t)*v)+')';}
+    return {h:h,type:riverNormal?'river':'ground',c:c};
+  }
+  var eroN=Math.min(1,sub/50);
+  var sx=-0.62+riverC(-0.58),sy=-0.58;
+  var src=Math.exp(-(((x-sx)*(x-sx))/0.030+((y-sy)*(y-sy))/0.055));
+  var scar=Math.exp(-(((x-(sx-0.10))*(x-(sx-0.10)))/0.018+((y-(sy-0.10))*(y-(sy-0.10)))/0.035));
+  h-=0.16*scar;
+  var ax=sx,ay=sy,bx=0.06,by=-0.03;
+  var vx=bx-ax,vy=by-ay,LL=vx*vx+vy*vy;
+  var tt=Math.max(0,Math.min(1.2,((x-ax)*vx+(y-ay)*vy)/LL));
+  var qx=ax+tt*vx,qy=ay+tt*vy;
+  var ds=Math.sqrt((x-qx)*(x-qx)+(y-qy)*(y-qy));
+  var fanW=0.055+tt*0.17;
+  var fan=Math.exp(-(ds*ds)/(fanW*fanW));
+  var thick=(0.08+0.34*Math.sqrt(tt))*(1-eroN*0.45);
+  var gphase=ds*(30+14*nz(6,6))+tt*3+nz(9,9)*6;
+  var downstream=y>0?Math.exp(-(y/0.10)*(y/0.10)):1;
+  var groove=0.034*Math.sin(gphase)*fan*downstream;
+  var rough=0.034*nz(28,28)*fan;
+  h+=(fan*thick+groove+rough)*downstream;
+  var damH=0.47-eroN*0.20;
+  var halfW=0.40-eroN*0.03;
+  var halfL=y<0?(0.20+eroN*0.02):(0.12+eroN*0.02);
+  var mx=1/(1+Math.pow(Math.abs((x-rc*0.2)/halfW),8));
+  var my=1/(1+Math.pow(Math.abs(y/halfL),4));
+  var mask=mx*my;
+  var crest=damH*(0.96-0.14*x-0.08*y);
+  var damRough=0.028*nz(34,34)*mask;
+  h=h*(1-mask)+Math.max(h,crest+damRough)*mask;
+  var dam=crest*mask;
+  var gully=eroN*eroN*0.26*Math.exp(-(dx*dx)/0.005)*Math.exp(-(y*y)/0.009);
+  h-=gully;
+  var lakeLevel=0.50-eroN*0.24;
+  var lakeMix=0,isLake=false;
+  if(y<-0.12){
+    var ldx=Math.abs(x-rc),halfWr=0.30+0.14*Math.min(1,(-y));
+    if(ldx<halfWr){
+      lakeMix=Math.min(1,(halfWr-ldx)/0.10)*Math.min(1,(-y-0.12)/0.12);
+      if(lakeMix>0.25){
+        var target=lakeLevel+(-y-0.12)*0.015;
+        if(h<target)h=h*(1-lakeMix)+target*lakeMix;
+        isLake=true;
+      }
+    }
+  }
+  var slideMask=fan;
+  var n1=nz(46,46),n2=nz(13,13);
+  var type='ground',c,v;
+  var isSpill=(Math.abs(dx)<0.05&&y>0.006&&y<0.05&&((lakeLevel>0.46&&dam>0.40)||(gully>0.05&&dam>0.12)));
+  if(isSpill){
+    type='spill';v=1+n1*0.12;
+    c='rgb('+Math.round(238*v)+','+Math.round(232*v)+','+Math.round(218*v)+')';
+  }else if(dam>0.26&&Math.abs(y)<0.30){
+    type='dam';v=1+n1*0.40+n2*0.16;
+    c='rgb('+Math.round(158*v)+','+Math.round(150*v)+','+Math.round(136*v)+')';
+  }else if(isLake&&lakeMix>0.5){
+    type='lake';v=1+n2*0.04;
+    c='rgb('+Math.round(174*v)+','+Math.round(142*v)+','+Math.round(92*v)+')';
+  }else if(slideMask>0.28){
+    type='slide';v=1+n1*0.36+n2*0.14;
+    c='rgb('+Math.round(150*v)+','+Math.round(142*v)+','+Math.round(128*v)+')';
+  }else if(scar>0.30){
+    type='slide';v=1+n1*0.24+n2*0.10;
+    c='rgb('+Math.round(120*v)+','+Math.round(112*v)+','+Math.round(100*v)+')';
+  }else if(riverBed<-0.10&&y>0.06){
+    type='river';v=1+n2*0.05;
+    c='rgb('+Math.round(208*v)+','+Math.round(186*v)+','+Math.round(150*v)+')';
+  }else{
+    var t=Math.max(0,Math.min(1,(h-0.08)/0.55));
+    v=1+n1*0.20+n2*0.14;
+    c='rgb('+Math.round((52+66*t)*v)+','+Math.round((104+28*t)*v)+','+Math.round((50+24*t)*v)+')';
+  }
+  return {h:h,type:type,c:c};
+}
+
+/* ============ 三维场景绘制（含村庄、监测点与标注避让） ============ */
+function drawDamScene(cv,sub,angle,showTag,bench){
+  if(showTag===undefined)showTag=true;
+  if(!cv)return;
+  var dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+  if(!W||!H)return;
+  cv.width=W*dpr;cv.height=H*dpr;
+  var g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+  cv.style.transform='none';
+  g.fillStyle='#eef3fa';g.fillRect(0,0,W,H);
+  var N=110,cx=W*0.5,cy=H*0.62;
+  var ca=Math.cos(angle),sa=Math.sin(angle);
+  var hs=Math.min(W*0.5,H*0.60);
+  var ext=Math.abs(ca)+Math.abs(sa);
+  var scale=Math.min((W*0.5)/ext,(H-hs)/(0.46*ext));
+  function col(sc){var m=/rgb\((\d+),(\d+),(\d+)\)/.exec(sc);return m?[+m[1],+m[2],+m[3]]:[128,128,128];}
+  var pts=[];
+  for(var j=0;j<=N;j++){var row=[];for(var i=0;i<=N;i++){
+    var x=-1+2*i/N,y=-1+2*j/N,s=damScene(x,y,sub);
+    var rx=x*ca-y*sa,ry=x*sa+y*ca;
+    row.push({sx:cx+rx*scale,sy:cy+ry*scale*0.46-s.h*hs,ry:ry,c:col(s.c)});
+  }pts.push(row);}
+  var qs=[];
+  for(var j=0;j<N;j++)for(var i=0;i<N;i++){
+    var p=[pts[j][i],pts[j][i+1],pts[j+1][i+1],pts[j+1][i]];
+    var r=(p[0].c[0]+p[1].c[0]+p[2].c[0]+p[3].c[0])/4|0;
+    var gg=(p[0].c[1]+p[1].c[1]+p[2].c[1]+p[3].c[1])/4|0;
+    var b=(p[0].c[2]+p[1].c[2]+p[2].c[2]+p[3].c[2])/4|0;
+    qs.push({p:p,ry:(p[0].ry+p[1].ry+p[2].ry+p[3].ry)/4,c:'rgb('+r+','+gg+','+b+')'});
+  }
+  qs.sort(function(a,b){return a.ry-b.ry;});
+  g.lineWidth=1.2;
+  qs.forEach(function(q){g.beginPath();g.moveTo(q.p[0].sx,q.p[0].sy);for(var k=1;k<4;k++)g.lineTo(q.p[k].sx,q.p[k].sy);g.closePath();g.fillStyle=q.c;g.fill();g.strokeStyle=q.c;g.stroke();});
+  function proj(px,py){var s=damScene(px,py,sub);var rx=px*ca-py*sa,ry=px*sa+py*ca;return {x:cx+rx*scale,y:cy+ry*scale*0.46-s.h*hs};}
+  (function drawVillage(){
+    var homes=[[0.30,0.62],[0.40,0.74],[0.24,0.86],[-0.28,0.58],[-0.40,0.70],[-0.22,0.84]];
+    var u=Math.max(6,Math.min(12,scale*0.052));
+    homes.forEach(function(h){
+      var px=h[0]+riverC(h[1]),py=h[1],p=proj(px,py);
+      if(p.x<2||p.x>W-2||p.y<8||p.y>H-2)return;
+      var hw=u,wh=u*0.85,rh=u*0.72;
+      g.fillStyle='rgba(0,0,0,.16)';g.beginPath();g.ellipse(p.x,p.y+1,hw*0.95,hw*0.32,0,0,7);g.fill();
+      g.fillStyle='#ece5d6';g.fillRect(p.x-hw/2,p.y-wh,hw,wh);
+      g.strokeStyle='rgba(90,78,64,.55)';g.lineWidth=0.8;g.strokeRect(p.x-hw/2,p.y-wh,hw,wh);
+      g.fillStyle='#8a6f52';g.fillRect(p.x-hw*0.12,p.y-wh*0.52,hw*0.30,wh*0.52);
+      g.fillStyle='#a8443a';g.beginPath();g.moveTo(p.x-hw*0.68,p.y-wh);g.lineTo(p.x,p.y-wh-rh);g.lineTo(p.x+hw*0.68,p.y-wh);g.closePath();g.fill();
+      g.strokeStyle='rgba(70,30,25,.55)';g.lineWidth=0.7;g.stroke();
+    });
+  })();
+  if(showTag){
+    g.font='bold 10px sans-serif';g.textAlign='center';
+    var placed=[];
+    function pin(txt,pt,lx,ly,color){
+      var w=g.measureText(txt).width,bw=w+14,bh=16;
+      var tx=pt.x+lx,ty=pt.y+ly;
+      tx=Math.max(bw/2+6,Math.min(W-bw/2-6,tx));
+      ty=Math.max(15,Math.min(H-14,ty));
+      if(tx<150&&ty<48)ty=52;
+      for(var t=0;t<6;t++){
+        var hit=false;
+        for(var q=0;q<placed.length;q++){
+          if(Math.abs(tx-placed[q].x)<(bw+placed[q].w)/2+4&&Math.abs(ty-placed[q].y)<bh+4){hit=true;break;}
+        }
+        if(!hit)break;ty+=bh+3;ty=Math.min(H-14,ty);
+      }
+      placed.push({x:tx,y:ty,w:bw});
+      g.strokeStyle=color;g.lineWidth=1.5;
+      g.beginPath();g.moveTo(pt.x,pt.y);g.lineTo(tx,ty);g.stroke();
+      g.fillStyle='#fff';g.beginPath();g.arc(pt.x,pt.y,6.6,0,7);g.fill();
+      g.fillStyle=color;g.beginPath();g.arc(pt.x,pt.y,4.1,0,7);g.fill();
+      g.strokeStyle=color;g.lineWidth=1.2;g.beginPath();g.arc(pt.x,pt.y,6.6,0,7);g.stroke();
+      g.fillStyle='rgba(15,23,42,.88)';g.fillRect(tx-bw/2,ty-bh/2,bw,bh);
+      g.fillStyle=color;g.fillRect(tx-bw/2,ty-bh/2,3,bh);
+      g.fillStyle='#fff';g.fillText(txt,tx+3,ty+3.5);
+    }
+    var sx0=-0.62+riverC(-0.58);
+    var srcPt=proj(sx0,-0.58),upPt=proj(riverC(-0.50),-0.50),damPt=proj(0,0),downPt=proj(riverC(0.72),0.72);
+    if(sub<0){
+      pin('上游河谷',proj(riverC(-0.55),-0.55),-16,-34,'#64748b');
+      pin('河道（通畅）',proj(riverC(-0.05),-0.05),-8,-30,'#0ea5e9');
+      pin('下游居民区',downPt,54,16,'#16a34a');
+    }else{
+      pin('上游滑坡',srcPt,-50,-16,'#64748b');
+      pin('堰塞湖·高',upPt,-12,-36,'#0ea5e9');
+      pin('堰塞坝体',damPt,-48,26,'#b45309');
+      pin('下游·低',downPt,44,16,'#16a34a');
+    }
+    if(bench&&sub>=0){
+      var b1=proj(0.20,0.16),b2=proj(sx0+0.34,-0.30);
+      var _thr=damData[0].threshold,_last=damData[0].recs[damData[0].recs.length-1];
+      pin('主坝体 MP-07',b1,48,-16,'#f59e0b');
+      pin('上游滑坡体 MP-12',b2,-46,20,'#3b82f6');
+      if(Math.max(_last.sub,_last.disp)>=_thr){g.strokeStyle='#ef4444';g.lineWidth=2;g.beginPath();g.arc(b1.x,b1.y,9.5,0,7);g.stroke();}
+    }
+  }
+}
+
+/* ============ 日期 → 下切量映射（实测插值 / 超期外推） ============ */
+function subAtDate(dstr){
+  var recs=damData[0].recs,yr=new Date().getFullYear();
+  var t=parseMD(dstr,yr),first=parseMD(recs[0].d,yr),lastRec=recs[recs.length-1],last=parseMD(lastRec.d,yr);
+  if(t<=first)return {sub:0,src:'堆积成坝期',stage:'pile'};
+  for(var i=1;i<recs.length;i++){
+    var p=parseMD(recs[i-1].d,yr),q=parseMD(recs[i].d,yr);
+    if(t<=q){
+      var st=recs[i].stage,f=(t-p)/(q-p);
+      return {sub:Math.round(recs[i-1].sub+f*(recs[i].sub-recs[i-1].sub)),src:st==='pile'?'堆积成坝期':'实测插值',stage:st};
+    }
+  }
+  var cutRecs=recs.filter(function(r){return r.stage==='cut'&&r.sub>0;});
+  var anchor=cutRecs.length?cutRecs[cutRecs.length-1]:lastRec;
+  var anchorPrev=cutRecs.length>1?cutRecs[cutRecs.length-2]:recs[0];
+  var tA=parseMD(anchor.d,yr),days=(tA-parseMD(anchorPrev.d,yr))/86400000;
+  var rate=days>0?(anchor.sub-anchorPrev.sub)/days:0.28;if(rate<=0)rate=0.28;
+  var sub=Math.min(SAFE_SUB,anchor.sub+rate*(t-tA)/86400000);
+  return {sub:Math.round(Math.max(0,sub)),src:'趋势外推',stage:'cut'};
+}
+function cmpTimeline(){
+  var recs=damData[0].recs,yr=new Date().getFullYear();
+  var t0=parseMD(recs[0].d,yr).getTime();
+  var cutRecs=recs.filter(function(r){return r.stage==='cut'&&r.sub>0;});
+  var anchor=cutRecs.length?cutRecs[cutRecs.length-1]:recs[recs.length-1];
+  var anchorPrev=cutRecs.length>1?cutRecs[cutRecs.length-2]:recs[0];
+  var tn=parseMD(anchor.d,yr).getTime(),days=(tn-parseMD(anchorPrev.d,yr).getTime())/86400000;
+  var rate=days>0?(anchor.sub-anchorPrev.sub)/days:0.28;if(rate<=0)rate=0.28;
+  var safeDays=Math.ceil(Math.max(0,SAFE_SUB-anchor.sub)/rate);
+  return {t0:t0,tSafe:tn+safeDays*86400000,tn:tn};
+}
+
+/* ============ 交互状态与绘制调度 ============ */
+var modelStage='post',modelSub=38,modelAngle=0.62;
+var cmpAngle=0.06,autoRot=false,showTags=true,cmpSub=38,cmpDateStr='10-08';
+function updateStageButtons(){
+  document.querySelectorAll('#stageSwitch button').forEach(function(b){b.classList.toggle('on',b.dataset.stage===modelStage);});
+}
+function updateModelMetrics(){
+  var sub=modelSub<0?0:modelSub,area=Math.round(1842*sub/50);
+  var recs=damData[0].recs,piles=recs.filter(function(r){return r.stage==='pile';});
+  var peakD=piles.length?piles[piles.length-1].d:recs[0].d,lastD=recs[recs.length-1].d;
+  var last=recs[recs.length-1];
+  $('mArea').innerHTML=area.toLocaleString()+'<small> m²</small>';
+  $('mSub').innerHTML=sub+'<small> mm</small>';
+  $('mCrest').innerHTML=(modelSub<0?'—':(24.3*(1-0.45*Math.min(1,sub/50))).toFixed(1))+'<small> m</small>';
+  $('mLake').textContent=modelSub<0?'河道贯通':(sub<10?'逼近坝顶':(sub<30?'开始回落':'显著回落'));
+  $('subLb').textContent=sub;
+  $('subRange').disabled=(modelStage!=='post');
+  $('subRange').value=sub;
+  $('modelBadge').textContent=modelStage==='pre'?'灾害前 · 正常河谷':(modelStage==='base'?(peakD+' 基线期 · 坝体达峰'):(cmpDateStr+' 复测期 · 下切 '+sub+'mm'));
+  var stageName=modelStage==='pre'?'灾害前 · 正常河谷':(modelStage==='base'?'灾害中 · 堆积成坝期':'灾害后 · 冲刷下切期');
+  var stageTxt=modelStage==='pre'
+    ?'堰塞体形成前，河流上下游贯通、两岸植被完整，下游居民村庄沿河谷台地分布。'
+    :(modelStage==='base'?'滑坡土石倾泻堵河、堆积成坝并达到峰值，上游壅水成湖，水位逼近坝顶。':'湖水漫顶后泄流槽不断下切，坝体被削低、上游水位回落。下切加速意味着坝体失稳风险上升。');
+  $('stateStage').textContent=stageName;
+  $('stateTxt').textContent=stageTxt;
+  $('stateDate').textContent=modelStage==='pre'?'—':(modelStage==='base'?peakD:cmpDateStr);
+  $('statePhase').textContent=modelStage==='pre'?'正常河谷':(modelStage==='base'?'堆积成坝':'冲刷下切');
+  $('stateDisp').textContent=(modelStage==='pre'?0:last.disp)+' mm';
+  $('stateLv').textContent=modelStage==='pre'?'—':damLevel(damData[0]);
+  document.getElementById('twinBaseLb').textContent=peakD+' 基线期 · 坝体达峰';
+  document.getElementById('twinNowLb').textContent=lastD+' 复测期 · 下切 '+last.sub+'mm';
+}
+function drawMain(){
+  drawDamScene($('terrainMain'),modelSub,modelAngle,showTags,true);
+  document.querySelectorAll('.twin').forEach(function(t){drawDamScene(t.querySelector('.twinCv'),+t.dataset.phase?lastCutRec().sub:0,modelAngle,false,false);});
+}
+function drawCompare(){
+  drawDamScene($('cmpPre'),-1,cmpAngle,showTags,false);
+  drawDamScene($('cmpBase'),0,cmpAngle,showTags,true);
+  drawDamScene($('cmpNow'),cmpSub,cmpAngle,showTags,true);
+}
+function redraw(){updateModelMetrics();drawMain();drawCompare();}
+function setStage(s){
+  modelStage=s;
+  if(s==='pre')modelSub=-1;
+  else if(s==='base')modelSub=0;
+  else{modelSub=lastCutRec().sub;setCmpByDate(lastCutRec().d,true);}
+  updateStageButtons();redraw();
+}
+function initCmpDatePick(){
+  var sel=$('cmpDatePick'),h='';
+  damData[0].recs.forEach(function(r){
+    var lb=r.stage==='pile'?('堆积 '+Number(r.pile).toFixed(1)+'m · 未下切'):('下切 '+r.sub+'mm');
+    h+='<option value="'+r.d+'">'+r.d+' · '+lb+'</option>';
+  });
+  var T=cmpTimeline(),safe=fmtMD(new Date(T.tSafe));
+  h+='<option value="safe:'+safe+'">'+safe+' · 预测安全日</option>';
+  sel.innerHTML=h;
+}
+function setCmpByDate(dstr,syncSlider){
+  var isSafe=(dstr.indexOf('safe:')===0),showDate=isSafe?dstr.slice(5):dstr;
+  var r=subAtDate(showDate);
+  if(isSafe)r={sub:SAFE_SUB,src:'趋势外推',stage:'cut'};
+  cmpDateStr=showDate;cmpSub=r.sub;
+  $('phaseLb').textContent=showDate;
+  $('cmpStageDate').textContent=showDate;
+  var sel=$('cmpDatePick'),matched=false,want=dstr;
+  for(var k=0;k<sel.options.length;k++){if(sel.options[k].value===want){sel.value=want;matched=true;break;}}
+  if(!matched){for(var k2=0;k2<sel.options.length;k2++){if(sel.options[k2].value===showDate){sel.value=showDate;break;}}}
+  $('cmpDateSrc').innerHTML=r.stage==='pile'
+    ?'<b style="color:var(--green)">堆积成坝期</b> · 滑坡土石正在堆积增高，坝体尚未下切'
+    :'<b style="color:'+(r.src==='趋势外推'?'var(--amber)':'var(--blue)')+'">'+r.src+'</b> · 该日累计下切 '+r.sub+'mm';
+  if(syncSlider!==false){
+    var T=cmpTimeline(),t=parseMD(showDate,new Date().getFullYear()).getTime();
+    $('phaseRange').value=Math.max(0,Math.min(100,Math.round((t-T.t0)/(T.tSafe-T.t0)*100)));
+  }
+  $('cArea').innerHTML=Math.round(1842*r.sub/50).toLocaleString()+'<small> m²</small>';
+  $('cSub').innerHTML=r.sub+'<small> mm</small>';
+  $('cmpSubLb').textContent=r.sub>0?('下切 '+r.sub+'mm'):'';
+  if(modelStage==='post'){modelSub=cmpSub;updateStageButtons();}
+  redraw();
+}
+
+/* ============ 事件绑定 ============ */
+document.querySelectorAll('#stageSwitch button').forEach(function(b){b.addEventListener('click',function(){setStage(b.dataset.stage);});});
+$('subRange').addEventListener('input',function(){
+  modelStage='post';modelSub=+this.value;cmpSub=modelSub;updateStageButtons();redraw();
+});
+$('rotRange').addEventListener('input',function(){
+  modelAngle=+this.value*Math.PI/180;drawMain();
+});
+$('autoRot').addEventListener('click',function(){
+  autoRot=!autoRot;this.textContent='自动旋转：'+(autoRot?'开':'关');this.classList.toggle('on',autoRot);
+});
+$('tagBtn').addEventListener('click',function(){
+  showTags=!showTags;this.textContent='标注：'+(showTags?'开':'关');this.classList.toggle('on',showTags);redraw();
+});
+function bindDrag(boxId,getAngle,setAngle,after){
+  var box=$(boxId),drag=false,lx=0;
+  if(!box)return;
+  box.addEventListener('pointerdown',function(e){drag=true;lx=(e.touches?e.touches[0].clientX:e.clientX);});
+  box.addEventListener('pointermove',function(e){if(!drag)return;var x=(e.touches?e.touches[0].clientX:e.clientX);setAngle(getAngle()+(x-lx)*0.01);lx=x;after();});
+  box.addEventListener('pointerup',function(){drag=false;});
+  box.addEventListener('pointerleave',function(){drag=false;});
+}
+bindDrag('tb-main',function(){return modelAngle;},function(v){
+  modelAngle=v;$('rotRange').value=Math.max(-180,Math.min(180,Math.round(v*180/Math.PI)));
+},drawMain);
+['cmpPre','cmpBase','cmpNow'].forEach(function(id){
+  bindDrag(id,function(){return cmpAngle;},function(v){cmpAngle=v;},drawCompare);
+});
+document.querySelectorAll('.twin').forEach(function(t){t.addEventListener('click',function(){
+  document.querySelectorAll('.twin').forEach(function(x){x.classList.toggle('on',x===t);});
+  var ph=+t.dataset.phase,last=lastCutRec();
+  $('twinHint').innerHTML=ph===0?'当前：<b>基线期</b> — 滑坡土石堆积成坝、坝体达峰值，上游水位高涨逼近坝顶。':'当前：<b>'+last.d+' 复测期</b> — 湖水漫顶冲刷、泄流槽下切，坝体削低 <b style="color:#f59e0b">'+last.sub+'mm</b>，上游水位回落。';
+});});
+$('phaseRange').addEventListener('input',function(){
+  var T=cmpTimeline(),t=T.t0+(+this.value/100)*(T.tSafe-T.t0);
+  var dstr=(+this.value>=100)?('safe:'+fmtMD(new Date(t))):fmtMD(new Date(t));
+  setCmpByDate(dstr,false);
+});
+$('cmpDatePick').addEventListener('change',function(){setCmpByDate(this.value);});
+$('cmpAutoRot').addEventListener('click',function(){
+  this.textContent='三图旋转：'+(this.textContent.indexOf('开')>=0?'关':'开');
+});
+setInterval(function(){
+  var on=$('autoRot').textContent.indexOf('开')>=0,cmpOn=$('cmpAutoRot').textContent.indexOf('开')>=0;
+  if(!on&&!cmpOn)return;
+  if(on){modelAngle+=0.012;$('rotRange').value=Math.max(-180,Math.min(180,Math.round(modelAngle*180/Math.PI)));drawMain();}
+  if(cmpOn){cmpAngle+=0.012;drawCompare();}
+},60);
+window.addEventListener('resize',function(){drawMain();drawCompare();});
+
+/* ============ 启动 ============ */
+initCmpDatePick();
+requestAnimationFrame(function(){
+  $('rotRange').value=Math.round(modelAngle*180/Math.PI);
+  setCmpByDate(lastCutRec().d,true);
+});
+</script>
+</body>
+</html>
