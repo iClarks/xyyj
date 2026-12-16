@@ -11,15 +11,15 @@ const headers = {
   "Referrer-Policy": "no-referrer",
 };
 
-function reply(body, status = 200, extra = {}) {
+export function reply(body, status = 200, extra = {}) {
   return new Response(JSON.stringify(body), { status, headers: { ...headers, ...extra } });
 }
 
-function unauthorized() {
+export function unauthorized() {
   return reply({ error: "unauthorized" }, 401, { "WWW-Authenticate": "Bearer" });
 }
 
-async function accessHash(request) {
+export async function accessHash(request) {
   const match = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get("Authorization") || "");
   if (!match) return null;
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(match[1]));
@@ -52,7 +52,7 @@ async function readBody(request) {
   }
 }
 
-function validCiphertext(data) {
+export function validCiphertext(data) {
   // Standard padded base64. Avoid allocating a decoded copy of a large ciphertext.
   if (typeof data !== "string" || data.length < 40 || data.length % 4 !== 0) return false;
   if (/[^A-Za-z0-9+/=]/.test(data)) return false;
@@ -134,12 +134,16 @@ async function putSnapshot(db, hash, request) {
   return current ? reply({ version: current.version }, 409) : unauthorized();
 }
 
+export function sameOrigin(request) {
+  const origin = request.headers.get("Origin");
+  const site = request.headers.get("Sec-Fetch-Site");
+  return (origin === null || origin === new URL(request.url).origin) && (!site || site === "same-origin");
+}
+
 export async function onRequest({ request, env }) {
   try {
     const url = new URL(request.url);
-    const origin = request.headers.get("Origin");
-    const site = request.headers.get("Sec-Fetch-Site");
-    if ((origin !== null && origin !== url.origin) || (site && site !== "same-origin")) {
+    if (!sameOrigin(request)) {
       return reply({ error: "forbidden" }, 403);
     }
     if (request.method !== "GET" && request.method !== "PUT") {
